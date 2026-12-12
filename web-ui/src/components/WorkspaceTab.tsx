@@ -5,7 +5,6 @@ import {
   GlassAccordion,
   GlassAccordionContent,
   GlassAccordionItem,
-  GlassAccordionList,
   GlassAccordionTrigger,
 } from '@/components/liquid-glass/glass-accordion'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
@@ -156,8 +155,7 @@ export const WorkspaceTab = memo(function WorkspaceTab({
 
       {/* Secondary Features Collapsed in Accordion: Plugins / Memories / Skills */}
       <div className="min-h-0 flex-1 overflow-y-auto nb-scroll pr-0.5">
-        <GlassAccordion variant="tiles" collapsible>
-          <GlassAccordionList className="space-y-2">
+        <GlassAccordion variant="tiles" className="w-full" collapsible>
             <GlassAccordionItem value="plugins">
               <GlassAccordionTrigger>
                 <span className="flex items-center gap-2 text-xs font-medium">
@@ -291,7 +289,6 @@ export const WorkspaceTab = memo(function WorkspaceTab({
                 )}
               </GlassAccordionContent>
             </GlassAccordionItem>
-          </GlassAccordionList>
         </GlassAccordion>
       </div>
 

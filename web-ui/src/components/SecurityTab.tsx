@@ -1,11 +1,10 @@
 import { memo, useState } from 'react'
 import { Copy, Globe, KeyRound, Link2Off, Plug, ShieldOff } from 'lucide-react'
-import { GlassActionButton, GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassActionButton, GlassButton, GlassCard } from '@/components/liquid-glass'
 import {
   GlassAccordion,
   GlassAccordionContent,
   GlassAccordionItem,
-  GlassAccordionList,
   GlassAccordionTrigger,
 } from '@/components/liquid-glass/glass-accordion'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
@@ -50,7 +49,7 @@ export const SecurityTab = memo(function SecurityTab({
             <Globe className="h-4 w-4 text-sky-400" />
             <span className="text-sm font-semibold">公网远程接入隧道</span>
           </div>
-          <GlassBadge>{isConnected ? '公网在线' : relay.enabled ? '已断开' : '仅本地'}</GlassBadge>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${isConnected ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/20 text-slate-700 dark:text-slate-300'}`}>{isConnected ? '公网在线' : relay.enabled ? '已断开' : '仅本地'}</span>
         </div>
 
         <div className="mt-3 nb-row rounded-xl p-3 text-xs">
@@ -109,8 +108,7 @@ export const SecurityTab = memo(function SecurityTab({
 
       {/* Collapsible OAuth Pairing & Clients Accordion */}
       <div className="min-h-0 flex-1 overflow-y-auto nb-scroll pr-0.5">
-        <GlassAccordion variant="tiles" defaultValue={['pairing']} collapsible>
-          <GlassAccordionList className="space-y-2">
+        <GlassAccordion variant="tiles" className="w-full" defaultValue={['pairing']} collapsible>
             <GlassAccordionItem value="pairing">
               <GlassAccordionTrigger>
                 <span className="flex items-center gap-2 text-xs font-medium">
@@ -208,7 +206,6 @@ export const SecurityTab = memo(function SecurityTab({
                 </div>
               </GlassAccordionContent>
             </GlassAccordionItem>
-          </GlassAccordionList>
         </GlassAccordion>
       </div>
     </div>

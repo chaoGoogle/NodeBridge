@@ -1,11 +1,10 @@
 import { memo, useState } from 'react'
 import { Cloud, FileText, RefreshCw, Rocket, Server, Trash2 } from 'lucide-react'
-import { GlassActionButton, GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassActionButton, GlassButton, GlassCard } from '@/components/liquid-glass'
 import {
   GlassAccordion,
   GlassAccordionContent,
   GlassAccordionItem,
-  GlassAccordionList,
   GlassAccordionTrigger,
 } from '@/components/liquid-glass/glass-accordion'
 import type { AdminState } from '@/types'
@@ -63,9 +62,7 @@ export const SystemTab = memo(function SystemTab({
             <Server className="h-4 w-4 text-sky-400" />
             <span className="text-sm font-semibold">本机守护进程与自启动</span>
           </div>
-          <GlassBadge>
-            {auto?.installed ? (auto.running ? '运行中' : '已安装') : '前台模式'}
-          </GlassBadge>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${auto?.running ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300' : 'bg-slate-500/20 text-slate-700 dark:text-slate-300'}`}>{auto?.installed ? (auto.running ? '运行中' : '已安装') : '前台模式'}</span>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
@@ -107,8 +104,7 @@ export const SystemTab = memo(function SystemTab({
 
       {/* Collapsible Setup Wizard & Logs */}
       <div className="min-h-0 flex-1 overflow-y-auto nb-scroll pr-0.5">
-        <GlassAccordion variant="tiles" collapsible>
-          <GlassAccordionList className="space-y-2">
+        <GlassAccordion variant="tiles" className="w-full" collapsible>
             <GlassAccordionItem value="deploy">
               <GlassAccordionTrigger>
                 <span className="flex items-center gap-2 text-xs font-medium">
@@ -207,7 +203,6 @@ export const SystemTab = memo(function SystemTab({
                 </div>
               </GlassAccordionContent>
             </GlassAccordionItem>
-          </GlassAccordionList>
         </GlassAccordion>
       </div>
     </div>

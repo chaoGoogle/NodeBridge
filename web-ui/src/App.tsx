@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Moon, Pause, Play, RefreshCw, Shield, Sun } from 'lucide-react'
 import {
   GlassActionButton,
-  GlassBadge,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
@@ -35,7 +34,10 @@ export default function App() {
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark'
-      document.documentElement.setAttribute('data-theme', next)
+      const el = document.documentElement
+      el.setAttribute('data-theme', next)
+      el.classList.toggle('dark', next === 'dark')
+      el.style.colorScheme = next
       try {
         localStorage.setItem('nb_theme', next)
       } catch {
@@ -114,7 +116,7 @@ export default function App() {
 
   return (
     <div className="nb-stage relative flex h-dvh w-screen flex-col overflow-hidden p-3 gap-3">
-      <GlassToaster side="top" align="end" />
+      <GlassToaster side="bottom" align="end" offset={16} />
 
       {/* Top Floating Single-Row Liquid Glass Header */}
       <header className="shrink-0">
@@ -127,9 +129,22 @@ export default function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold tracking-tight">NodeBridge</span>
-                <GlassBadge>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    !connected
+                      ? 'bg-rose-500/20 text-rose-600 dark:text-rose-300'
+                      : isPaused
+                        ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      !connected ? 'bg-rose-500' : isPaused ? 'bg-amber-500' : 'bg-emerald-500'
+                    }`}
+                  />
                   {!connected ? '未连接' : isPaused ? '已暂停' : isRelayOnline ? '公网在线' : '本地在线'}
-                </GlassBadge>
+                </span>
               </div>
               <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">
                 {state.mcp_listen || '127.0.0.1:18765'}

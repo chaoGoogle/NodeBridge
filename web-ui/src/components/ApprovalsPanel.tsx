@@ -1,7 +1,6 @@
 import { memo } from 'react'
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import {
-  GlassBadge,
   GlassButton,
   GlassCard,
   GlassCounter,
@@ -209,7 +208,7 @@ export const ApprovalsPanel = memo(function ApprovalsPanel({
             )}
             <span className="text-sm font-semibold">实时审批队列</span>
           </div>
-          <GlassBadge>{totalPending > 0 ? `${totalPending} 待处理` : '空闲'}</GlassBadge>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${totalPending > 0 ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'}`}>{totalPending > 0 ? `${totalPending} 待处理` : '空闲'}</span>
         </div>
 
         <div className="mt-2.5 flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1 nb-scroll">

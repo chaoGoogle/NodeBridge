@@ -1,13 +1,6 @@
 import { memo, useState } from 'react'
-import { Activity, Shield, Square, Terminal, Trash2 } from 'lucide-react'
+import { Activity, KeyRound, ListChecks, Shield, Square, Terminal, Trash2 } from 'lucide-react'
 import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionList,
-  GlassAccordionTrigger,
-} from '@/components/liquid-glass/glass-accordion'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { formatTime } from '@/api'
 import type { AdminState } from '@/types'
@@ -149,95 +142,88 @@ export const OverviewTab = memo(function OverviewTab({
         </div>
       </GlassCard>
 
-      {/* Secondary Features Neatly Collapsed in Liquid Glass Accordion */}
-      <div className="shrink-0">
-        <GlassAccordion variant="tiles" collapsible>
-          <GlassAccordionList className="space-y-1.5">
-            <GlassAccordionItem value="security-quick">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <Shield className="h-3.5 w-3.5 text-amber-400" />
-                  安全模式快速切换（{sec.full_permissions ? '完全权限' : '审批受控'} ·{' '}
-                  {sec.allow_all_dirs ? '全目录' : '仅工作区'}）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                <div className="flex flex-wrap items-center justify-between gap-4 py-1 text-xs">
-                  <Switch
-                    size="sm"
-                    label="完全权限模式（跳过 L1/L2 审批）"
-                    checked={Boolean(sec.full_permissions)}
-                    onChange={(v) => void onToggleSecurityMode('full_permissions', v)}
-                  />
-                  <Switch
-                    size="sm"
-                    label="允许访问所有本地目录"
-                    checked={Boolean(sec.allow_all_dirs)}
-                    onChange={(v) => void onToggleSecurityMode('allow_all_dirs', v)}
-                  />
+      {/* Bottom-Right Expanded 3-Card Grid: Directly Visible Without Folding */}
+      <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-3">
+        {/* Card 1: Security Mode Quick Controls */}
+        <GlassCard className="flex flex-col justify-between rounded-2xl p-3.5">
+          <div className="flex items-center gap-1.5 pb-2 border-b border-[var(--border)]">
+            <Shield className="h-3.5 w-3.5 text-amber-400" />
+            <span className="text-xs font-semibold">安全模式控制</span>
+          </div>
+          <div className="mt-2.5 flex flex-col gap-2.5 text-xs">
+            <Switch
+              size="sm"
+              label="完全权限（跳过审批）"
+              checked={Boolean(sec.full_permissions)}
+              onChange={(v) => void onToggleSecurityMode('full_permissions', v)}
+            />
+            <Switch
+              size="sm"
+              label="允许访问所有目录"
+              checked={Boolean(sec.allow_all_dirs)}
+              onChange={(v) => void onToggleSecurityMode('allow_all_dirs', v)}
+            />
+          </div>
+        </GlassCard>
+
+        {/* Card 2: Current Execution Plan */}
+        <GlassCard className="flex flex-col rounded-2xl p-3.5 max-h-36">
+          <div className="flex shrink-0 items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+            <div className="flex items-center gap-1.5">
+              <ListChecks className="h-3.5 w-3.5 text-sky-400" />
+              <span className="text-xs font-semibold">
+                执行计划 ({plan?.steps?.length ?? 0})
+              </span>
+            </div>
+            {Boolean(plan?.steps?.length) && (
+              <GlassButton
+                size="sm"
+                icon={<Trash2 className="h-3 w-3" />}
+                onClick={() => void onClearPlan()}
+              >
+                清空
+              </GlassButton>
+            )}
+          </div>
+          <div className="mt-2 flex-1 min-h-0 overflow-y-auto space-y-1 pr-1 nb-scroll text-xs">
+            {!plan?.steps?.length ? (
+              <p className="text-[11px] text-[var(--muted-foreground)]">AI 尚未写入分步计划</p>
+            ) : (
+              plan.steps.map((s, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate">
+                    {idx + 1}. {s.title}
+                  </span>
+                  <span className="shrink-0 font-mono text-[10px] text-sky-400">{s.status}</span>
                 </div>
-              </GlassAccordionContent>
-            </GlassAccordionItem>
+              ))
+            )}
+          </div>
+        </GlassCard>
 
-            <GlassAccordionItem value="plan">
-              <GlassAccordionTrigger>
-                <span className="text-xs font-medium">
-                  当前执行计划（{plan?.steps?.length ? `${plan.steps.length} 步` : '暂无'}）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                {!plan?.steps?.length ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">AI 尚未写入分步计划。</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-32 overflow-y-auto nb-scroll">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold truncate">{plan.goal || '当前计划'}</span>
-                      <GlassButton
-                        size="sm"
-                        icon={<Trash2 className="h-3 w-3" />}
-                        onClick={() => void onClearPlan()}
-                      >
-                        清空
-                      </GlassButton>
-                    </div>
-                    {plan.steps.map((s, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-[11px]">
-                        <span className="truncate">
-                          {idx + 1}. {s.title}
-                        </span>
-                        <span className="shrink-0 font-mono text-[10px] text-sky-400">{s.status}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-
-            <GlassAccordionItem value="grants">
-              <GlassAccordionTrigger>
-                <span className="text-xs font-medium">临时批量授权（{grants.length} 项生效）</span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                {grants.length === 0 ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">当前无临时批量授权。</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-28 overflow-y-auto nb-scroll">
-                    {grants.map((g) => (
-                      <div key={g.workspace_id} className="flex items-center justify-between text-xs">
-                        <span className="font-mono">
-                          {g.workspace_id} · 截止 {formatTime(g.expires_at)}
-                        </span>
-                        <GlassButton size="sm" onClick={() => void onRevokeGrants(g.workspace_id)}>
-                          撤销
-                        </GlassButton>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-          </GlassAccordionList>
-        </GlassAccordion>
+        {/* Card 3: Active Batch Grants */}
+        <GlassCard className="flex flex-col rounded-2xl p-3.5 max-h-36">
+          <div className="flex shrink-0 items-center gap-1.5 pb-2 border-b border-[var(--border)]">
+            <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="text-xs font-semibold">临时授权 ({grants.length})</span>
+          </div>
+          <div className="mt-2 flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 nb-scroll text-xs">
+            {grants.length === 0 ? (
+              <p className="text-[11px] text-[var(--muted-foreground)]">当前无临时批量授权</p>
+            ) : (
+              grants.map((g) => (
+                <div key={g.workspace_id} className="flex items-center justify-between gap-1.5 text-[11px]">
+                  <span className="truncate font-mono">
+                    {g.workspace_id} · {formatTime(g.expires_at)}
+                  </span>
+                  <GlassButton size="sm" onClick={() => void onRevokeGrants(g.workspace_id)}>
+                    撤销
+                  </GlassButton>
+                </div>
+              ))
+            )}
+          </div>
+        </GlassCard>
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" class="dark" style="color-scheme: dark;">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,7 +9,10 @@
       try {
         var saved = localStorage.getItem('nb_theme');
         var theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
-        document.documentElement.setAttribute('data-theme', theme);
+        var el = document.documentElement;
+        el.setAttribute('data-theme', theme);
+        el.classList.toggle('dark', theme === 'dark');
+        el.style.colorScheme = theme;
       } catch (e) {}
     })();
   </script>

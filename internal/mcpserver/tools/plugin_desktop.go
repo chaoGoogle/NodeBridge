@@ -190,16 +190,16 @@ func registerDesktopTools(srv *mcp.Server, d Deps) {
 		p := session.FromContext(ctx)
 		fp := approval.ComputeFingerprint(p.ClientID, "desktop.screenshot", "", in)
 		outcome, err := d.Broker.ExecuteWithApproval(ctx, approval.Request{
-			SessionID:      p.SessionID,
-			ClientID:       p.ClientID,
-			IsRemote:       p.IsRemote,
-			Fingerprint:    fp,
-			Tool:           "desktop.screenshot",
-			RiskLevel:      ev.RiskLevel,
-			AllowBatchTTL:  ev.AllowBatchTTL,
-			TargetPath:     filepath.ToSlash(targetPath),
-			Summary:        "截取宿主机主屏幕画面",
-			Reason:         ev.Reason,
+			SessionID:     p.SessionID,
+			ClientID:      p.ClientID,
+			IsRemote:      p.IsRemote,
+			Fingerprint:   fp,
+			Tool:          "desktop.screenshot",
+			RiskLevel:     ev.RiskLevel,
+			AllowBatchTTL: ev.AllowBatchTTL,
+			TargetPath:    filepath.ToSlash(targetPath),
+			Summary:       "截取宿主机主屏幕画面",
+			Reason:        ev.Reason,
 		}, execFn, makeProgressNotifier(callReq, "正在等待桌面截屏审批..."))
 		if err != nil {
 			return nil, nil, err

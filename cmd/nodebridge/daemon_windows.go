@@ -19,9 +19,9 @@ func isWindowsServiceProcess() bool {
 }
 
 // runDaemonWithPlatformHost 在 Windows 上自动检测是否由服务控制管理器 (SCM) 启动：
-// - 若为 Windows Service 进程，则注册原生 svc.Handler，初始化期间定期上报 StartPending CheckPoint，
-//   仅在监听端口就绪（onReady）后才上报 Running，并支持 Stop/Shutdown 优雅停机；
-// - 若为普通交互/计划任务进程，则监听标准中断信号优雅退出。
+//   - 若为 Windows Service 进程，则注册原生 svc.Handler，初始化期间定期上报 StartPending CheckPoint，
+//     仅在监听端口就绪（onReady）后才上报 Running，并支持 Stop/Shutdown 优雅停机；
+//   - 若为普通交互/计划任务进程，则监听标准中断信号优雅退出。
 func runDaemonWithPlatformHost(serviceName string, runFn func(ctx context.Context, onReady func()) error) error {
 	if isWindowsServiceProcess() {
 		h := &windowsDaemonService{runFn: runFn}

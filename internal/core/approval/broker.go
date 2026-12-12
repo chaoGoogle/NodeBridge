@@ -30,30 +30,30 @@ const (
 
 // Request 描述展示给人工审阅及异步状态查询的完整审批单信息。
 type Request struct {
-	ID             string           `json:"id"`
-	SessionID      string           `json:"session_id,omitempty"`
-	ClientID       string           `json:"client_id,omitempty"`
-	IsRemote       bool             `json:"is_remote,omitempty"`
-	Fingerprint    string           `json:"fingerprint,omitempty"`
-	Tool           string           `json:"tool"`
-	WorkspaceID    string           `json:"workspace_id"`
+	ID                      string           `json:"id"`
+	SessionID               string           `json:"session_id,omitempty"`
+	ClientID                string           `json:"client_id,omitempty"`
+	IsRemote                bool             `json:"is_remote,omitempty"`
+	Fingerprint             string           `json:"fingerprint,omitempty"`
+	Tool                    string           `json:"tool"`
+	WorkspaceID             string           `json:"workspace_id"`
 	RiskLevel               policy.RiskLevel `json:"risk_level"`
 	AllowBatchTTL           bool             `json:"allow_batch_ttl"`
 	RequireExplicitApproval bool             `json:"require_explicit_approval,omitempty"`
-	TargetPath     string           `json:"target_path,omitempty"`
-	CommandPreview string           `json:"command_preview,omitempty"`
-	DiffPreview    string           `json:"diff_preview,omitempty"`
-	Summary        string           `json:"summary"`
-	Reason         string           `json:"reason"`
-	Status         Status           `json:"status"`
-	Approver       string           `json:"approver,omitempty"`
-	DecisionNote   string           `json:"decision_note,omitempty"`
-	ExecStatus     string           `json:"exec_status,omitempty"` // PENDING | RUNNING | SUCCEEDED | FAILED
-	ExecResult     any              `json:"exec_result,omitempty"`
-	ExecError      string           `json:"exec_error,omitempty"`
-	CreatedAt      time.Time        `json:"created_at"`
-	ExpiresAt      time.Time        `json:"expires_at,omitempty"`
-	ResolvedAt     time.Time        `json:"resolved_at,omitempty"`
+	TargetPath              string           `json:"target_path,omitempty"`
+	CommandPreview          string           `json:"command_preview,omitempty"`
+	DiffPreview             string           `json:"diff_preview,omitempty"`
+	Summary                 string           `json:"summary"`
+	Reason                  string           `json:"reason"`
+	Status                  Status           `json:"status"`
+	Approver                string           `json:"approver,omitempty"`
+	DecisionNote            string           `json:"decision_note,omitempty"`
+	ExecStatus              string           `json:"exec_status,omitempty"` // PENDING | RUNNING | SUCCEEDED | FAILED
+	ExecResult              any              `json:"exec_result,omitempty"`
+	ExecError               string           `json:"exec_error,omitempty"`
+	CreatedAt               time.Time        `json:"created_at"`
+	ExpiresAt               time.Time        `json:"expires_at,omitempty"`
+	ResolvedAt              time.Time        `json:"resolved_at,omitempty"`
 }
 
 // Decision 表示审批完成后返回给工具调用方的结论。
@@ -664,8 +664,12 @@ func (b *Broker) LookupIdempotent(fingerprint string) (ExecutionOutcome, bool, e
 		return ExecutionOutcome{}, false, nil
 	}
 	if b.pauseState.Paused {
-		dec := Decision{DecisionTag: "PAUSED", Note: b.pauseState.Reason}
-		return ExecutionOutcome{Decision: dec}, true, fmt.Errorf("操作被拦截：%s", dec.Note)
+		reason := b.pauseState.Reason
+		if reason == "" {
+			reason = "系统已处于急停暂停状态"
+		}
+		dec := Decision{DecisionTag: "PAUSED", Note: reason}
+		return ExecutionOutcome{Decision: dec}, true, fmt.Errorf("操作被拦截：%s", reason)
 	}
 	out, err := existing.outcomeLocked(true, nil)
 	return out, true, err
@@ -994,10 +998,12 @@ func (b *Broker) removeOrderLocked(id string) {
 }
 
 func (b *Broker) appendHistoryLocked(req Request) {
-	b.history = append(b.history, req)
-	if len(b.history) > 100 {
-		b.history = b.history[len(b.history)-100:]
+	if len(b.history) < 100 {
+		b.history = append(b.history, req)
+		return
 	}
+	copy(b.history, b.history[1:])
+	b.history[len(b.history)-1] = req
 }
 
 func (b *Broker) broadcastLocked(ev Event) {
@@ -1012,5 +1018,5 @@ func (b *Broker) broadcastLocked(ev Event) {
 func newApprovalID() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	return "apr_" + strings.ToLower(hex.EncodeToString(b))
+	return "apr_" + hex.EncodeToString(b)
 }

@@ -22,10 +22,10 @@ import (
 	"nodebridge/internal/core/store"
 	"nodebridge/internal/core/task"
 	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/plugin"
 	"nodebridge/internal/platform/capability"
 	"nodebridge/internal/platform/filesystem"
 	"nodebridge/internal/platform/service"
+	"nodebridge/internal/plugin"
 	"nodebridge/internal/transport/relay"
 )
 
@@ -168,7 +168,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := extractAdminToken(r)
-		if subtle.ConstantTimeCompare([]byte(token), []byte(s.adminToken)) != 1 {
+		if s.adminToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.adminToken)) != 1 {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
 				"error": "管理令牌无效，请提供正确的 Admin Token",
 			})
@@ -465,6 +465,7 @@ func (s *Server) handleApprovalAction(w http.ResponseWriter, r *http.Request) {
 		Note         string `json:"note"`
 		Approver     string `json:"approver"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if body.Approver == "" {
 		body.Approver = "web-console"
@@ -513,6 +514,7 @@ func (s *Server) handlePause(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Reason string `json:"reason"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	st := s.broker.Pause(body.Reason)
 	_ = s.auditLog.Record(audit.Event{
@@ -534,6 +536,7 @@ func (s *Server) handleKillAll(w http.ResponseWriter, r *http.Request) {
 		Reason           string `json:"reason"`
 		DisconnectTunnel bool   `json:"disconnect_tunnel"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	st, killed := s.broker.KillAll(body.Reason)
 
@@ -625,6 +628,7 @@ func (s *Server) handleRelayDisconnect(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Reason string `json:"reason"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64*1024)
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if body.Reason == "" {
 		body.Reason = "设备主人主动断开远程隧道"

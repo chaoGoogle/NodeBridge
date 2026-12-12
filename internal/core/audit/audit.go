@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Event 表示一次 MCP 工具调用或安全控制事件的审计记录。
@@ -43,21 +44,14 @@ type Logger struct {
 }
 
 var (
-	// 匹配常见敏感凭据模式（Bearer Token、OpenAI/Anthropic/Google/GitHub/GitLab/AWS/Age Key、私钥块等，供审计日志脱敏）
-	secretPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)(bearer\s+)[a-z0-9._\-]{8,}`),
-		regexp.MustCompile(`(?i)((?:api[_-]?key|token|secret|password|passwd|cookie|authorization)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}`),
-		regexp.MustCompile(`sk-[A-Za-z0-9_\-]{12,}`),
-		regexp.MustCompile(`AIza[0-9A-Za-z\-_]{20,}`),
-		regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`),
-		regexp.MustCompile(`glpat-[A-Za-z0-9_\-]{20,}`),
-		regexp.MustCompile(`AGE-SECRET-KEY-1[0-9A-Z]{20,}`),
-		regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
-		regexp.MustCompile(`nb_(?:at|rt|code|pair)_[A-Za-z0-9_\-]{8,}`),
-		regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----`),
-		regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----[\s\S]*`),
-		regexp.MustCompile(`PuTTY-User-Key-File-\d+:[\s\S]*?(?:Private-MAC:\s*[0-9a-fA-F]+|\z)`),
-	}
+	// 匹配常见敏感凭据模式（Bearer Token、键值对密文）
+	bearerSecretPattern = regexp.MustCompile(`(?i)(bearer\s+)[a-z0-9._\-]{8,}`)
+	kvSecretPattern     = regexp.MustCompile(`(?i)((?:api[_-]?key|token|secret|password|passwd|cookie|authorization)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}`)
+
+	// 合并后的审计令牌正则，单次扫描替代多轮串行正则替换
+	combinedAuditTokenPattern = regexp.MustCompile(
+		`sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z\-_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_\-]{20,}|AGE-SECRET-KEY-1[0-9A-Z]{20,}|AKIA[0-9A-Z]{16}|nb_(?:at|rt|code|pair)_[A-Za-z0-9_\-]{8,}`,
+	)
 
 	// privateKeyOutputPatterns 专用于终端 stdout/stderr 实时脱敏兜底：
 	// 精确拦截完整或截断的 SSH/PEM/PGP/PuTTY 私钥块及明确格式的云端密钥，避免误伤正常代码与测试日志。
@@ -66,16 +60,53 @@ var (
 		regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----[\s\S]*`),
 		regexp.MustCompile(`PuTTY-User-Key-File-\d+:[\s\S]*?(?:Private-MAC:\s*[0-9a-fA-F]+|\z)`),
 	}
-	highConfidenceTokenPatterns = []*regexp.Regexp{
-		regexp.MustCompile(`sk-[A-Za-z0-9_\-]{20,}`),
-		regexp.MustCompile(`AIza[0-9A-Za-z\-_]{20,}`),
-		regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`),
-		regexp.MustCompile(`glpat-[A-Za-z0-9_\-]{20,}`),
-		regexp.MustCompile(`AGE-SECRET-KEY-1[0-9A-Z]{20,}`),
-		regexp.MustCompile(`AKIA[0-9A-Z]{16}`),
-		regexp.MustCompile(`nb_(?:at|rt|code|pair)_[A-Za-z0-9_\-]{8,}`),
-	}
+
+	// 合并后的高置信度密钥令牌正则，单次匹配避免对每行执行 7 次串行正则扫描与拷贝
+	combinedHighConfidenceTokenPattern = regexp.MustCompile(
+		`sk-[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z\-_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|glpat-[A-Za-z0-9_\-]{20,}|AGE-SECRET-KEY-1[0-9A-Z]{20,}|AKIA[0-9A-Z]{16}|nb_(?:at|rt|code|pair)_[A-Za-z0-9_\-]{8,}`,
+	)
 )
+
+// containsFoldASCII 以零分配方式检查 s 是否包含指定 ASCII 子串（忽略大小写）。
+func containsFoldASCII(s, substr string) bool {
+	n := len(substr)
+	if n == 0 {
+		return true
+	}
+	if len(s) < n {
+		return false
+	}
+	firstLo := substr[0]
+	if firstLo >= 'A' && firstLo <= 'Z' {
+		firstLo += 'a' - 'A'
+	}
+	firstHi := firstLo
+	if firstLo >= 'a' && firstLo <= 'z' {
+		firstHi = firstLo - ('a' - 'A')
+	}
+	limit := len(s) - n
+	for i := 0; i <= limit; i++ {
+		c := s[i]
+		if c != firstLo && c != firstHi {
+			continue
+		}
+		if strings.EqualFold(s[i:i+n], substr) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasHighConfidenceTokenPrefix 快速预检字符串是否可能包含高置信度密钥前缀，避免无匹配时进入正则引擎。
+func hasHighConfidenceTokenPrefix(s string) bool {
+	return strings.Contains(s, "sk-") ||
+		strings.Contains(s, "AIza") ||
+		strings.Contains(s, "gh") ||
+		strings.Contains(s, "glpat-") ||
+		strings.Contains(s, "AGE-SECRET-KEY-1") ||
+		strings.Contains(s, "AKIA") ||
+		strings.Contains(s, "nb_")
+}
 
 // NewLogger 创建带自动轮转和敏感脱敏功能的 JSONL 审计日志记录器。
 func NewLogger(dataDir string, maxSizeMB, maxBackups int) (*Logger, error) {
@@ -100,13 +131,24 @@ func NewLogger(dataDir string, maxSizeMB, maxBackups int) (*Logger, error) {
 
 // Redact 对文本中的常见密钥、Token、密码和私钥块执行脱敏替换。
 func Redact(input string) string {
+	if input == "" {
+		return input
+	}
 	out := input
-	for i, re := range secretPatterns {
-		switch i {
-		case 0, 1:
-			out = re.ReplaceAllString(out, "${1}[REDACTED]")
-		default:
-			out = re.ReplaceAllString(out, "[REDACTED]")
+	if containsFoldASCII(out, "bearer") && bearerSecretPattern.MatchString(out) {
+		out = bearerSecretPattern.ReplaceAllString(out, "${1}[REDACTED]")
+	}
+	if kvSecretPattern.MatchString(out) {
+		out = kvSecretPattern.ReplaceAllString(out, "${1}[REDACTED]")
+	}
+	if hasHighConfidenceTokenPrefix(out) && combinedAuditTokenPattern.MatchString(out) {
+		out = combinedAuditTokenPattern.ReplaceAllString(out, "[REDACTED]")
+	}
+	if containsFoldASCII(out, "private key") || strings.Contains(out, "PuTTY-User-Key-File") {
+		for _, re := range privateKeyOutputPatterns {
+			if re.MatchString(out) {
+				out = re.ReplaceAllString(out, "[REDACTED]")
+			}
 		}
 	}
 	return out
@@ -129,9 +171,11 @@ func redactPrivateSecrets(input string, preserveLines bool) string {
 		return input
 	}
 	out := input
-	upper := strings.ToUpper(out)
-	if strings.Contains(upper, "PRIVATE KEY") || strings.Contains(out, "PuTTY-User-Key-File") {
+	if containsFoldASCII(out, "private key") || strings.Contains(out, "PuTTY-User-Key-File") {
 		for _, re := range privateKeyOutputPatterns {
+			if !re.MatchString(out) {
+				continue
+			}
 			if preserveLines {
 				out = re.ReplaceAllStringFunc(out, func(block string) string {
 					return "[REDACTED_PRIVATE_KEY]" + strings.Repeat("\n", strings.Count(block, "\n"))
@@ -141,25 +185,24 @@ func redactPrivateSecrets(input string, preserveLines bool) string {
 			}
 		}
 	}
-	for _, re := range highConfidenceTokenPatterns {
-		out = re.ReplaceAllString(out, "[REDACTED_SECRET]")
+	if hasHighConfidenceTokenPrefix(out) && combinedHighConfidenceTokenPattern.MatchString(out) {
+		out = combinedHighConfidenceTokenPattern.ReplaceAllString(out, "[REDACTED_SECRET]")
 	}
 	return out
 }
 
 // RedactHighConfidenceTokens 仅脱敏单行内的明确格式高敏密钥令牌（供流式行缓冲逐行脱敏使用）。
 func RedactHighConfidenceTokens(line string) string {
-	if line == "" {
+	if line == "" || !hasHighConfidenceTokenPrefix(line) {
 		return line
 	}
-	out := line
-	for _, re := range highConfidenceTokenPatterns {
-		out = re.ReplaceAllString(out, "[REDACTED_SECRET]")
+	if !combinedHighConfidenceTokenPattern.MatchString(line) {
+		return line
 	}
-	return out
+	return combinedHighConfidenceTokenPattern.ReplaceAllString(line, "[REDACTED_SECRET]")
 }
 
-// RedactSummary 生成定长且脱敏后的参数摘要字符串。
+// RedactSummary 生成定长且脱敏后的参数摘要字符串（按 UTF-8 字符边界安全截断）。
 func RedactSummary(v any, maxLen int) string {
 	if maxLen <= 0 {
 		maxLen = 512
@@ -170,7 +213,11 @@ func RedactSummary(v any, maxLen int) string {
 	}
 	s := Redact(string(raw))
 	if len(s) > maxLen {
-		return s[:maxLen] + "...(truncated)"
+		cut := maxLen
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		return s[:cut] + "...(truncated)"
 	}
 	return s
 }
@@ -212,9 +259,11 @@ func (l *Logger) Record(ev Event) error {
 		return fmt.Errorf("关闭审计日志文件失败: %w", closeErr)
 	}
 
-	l.recent = append(l.recent, ev)
-	if len(l.recent) > l.recentLimit {
-		l.recent = l.recent[len(l.recent)-l.recentLimit:]
+	if len(l.recent) < l.recentLimit {
+		l.recent = append(l.recent, ev)
+	} else {
+		copy(l.recent, l.recent[1:])
+		l.recent[len(l.recent)-1] = ev
 	}
 	for ch := range l.listeners {
 		select {
@@ -294,5 +343,5 @@ func (l *Logger) rotateIfNeededLocked(incoming int64) error {
 func newEventID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	return "evt_" + strings.ToLower(hex.EncodeToString(b))
+	return "evt_" + hex.EncodeToString(b)
 }

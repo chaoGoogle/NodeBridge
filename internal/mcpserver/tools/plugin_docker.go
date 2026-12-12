@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -109,10 +110,10 @@ func registerDockerTools(srv *mcp.Server, d Deps) {
 		}
 		runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		var outBuf bytes.Buffer
+		outBuf := &limitedBuffer{max: 2 * 1024 * 1024}
 		cmd := exec.CommandContext(runCtx, bin, "logs", "--tail", strconv.Itoa(tail), name)
-		cmd.Stdout = &outBuf
-		cmd.Stderr = &outBuf
+		cmd.Stdout = outBuf
+		cmd.Stderr = outBuf
 		if err := cmd.Run(); err != nil {
 			errOut := fmt.Errorf("docker logs 失败: %w (%s)", err, strings.TrimSpace(outBuf.String()))
 			recordAudit(ctx, d.Audit, "docker.logs", "", string(ev.RiskLevel), in, "FAILED", "", start, errOut)
@@ -120,7 +121,11 @@ func registerDockerTools(srv *mcp.Server, d Deps) {
 		}
 		text := outBuf.String()
 		if len(text) > 32*1024 {
-			text = "...(已截断前部)\n" + text[len(text)-32*1024:]
+			startOff := len(text) - 32*1024
+			for startOff < len(text) && !utf8.RuneStart(text[startOff]) {
+				startOff++
+			}
+			text = "...(已截断前部)\n" + text[startOff:]
 		}
 		recordAudit(ctx, d.Audit, "docker.logs", "", string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
 		return nil, &DockerLogsOutput{

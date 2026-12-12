@@ -17,6 +17,7 @@ import (
 	"nodebridge/internal/config"
 	"nodebridge/internal/core/audit"
 	"nodebridge/internal/core/workflow"
+	"nodebridge/internal/platform/process"
 	"nodebridge/internal/platform/service"
 	"nodebridge/internal/plugin"
 )
@@ -337,6 +338,7 @@ func (s *Server) handleInstallCloudflared(w http.ResponseWriter, r *http.Request
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "winget", "install", "--id", "Cloudflare.cloudflared", "--accept-package-agreements", "--accept-source-agreements", "--silent")
+	process.HideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
@@ -410,6 +412,7 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {
 }
 `
 		cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-STA", "-Command", ps)
+		process.HideWindow(cmd)
 		cmd.Env = append(os.Environ(), "NB_PICK_TITLE="+title, "NB_PICK_INIT="+initialPath)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout = &stdout
@@ -734,7 +737,9 @@ func (s *Server) handleServiceLogs(w http.ResponseWriter, r *http.Request) {
 func runQuickVersion(bin string, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	process.HideWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return ""
 	}

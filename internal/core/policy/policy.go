@@ -159,7 +159,8 @@ func (e *Engine) evaluateToolBase(toolName string) Evaluation {
 		"workspace.outline", "plan.set", "plan.get", "memory.get", "skills.list", "skills.get",
 		"git.status", "git.diff", "git.log", "git.show", "terminal.poll", "approval.status",
 		"net.port_check", "net.http_probe", "github.issues", "github.prs",
-		"docker.ps", "docker.logs", "desktop.clipboard_read", "desktop.notify", "db.query":
+		"docker.ps", "docker.logs", "desktop.clipboard_read", "desktop.notify", "db.query",
+		"workspace.repo_map", "workspace.smart_read", "project.deps", "cache.stats":
 		return Evaluation{
 			RiskLevel:     RiskL0,
 			Action:        ActionAllow,

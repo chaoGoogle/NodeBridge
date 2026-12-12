@@ -11,13 +11,12 @@ import {
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { apiRequest } from '@/api'
 import { ApprovalsPanel } from '@/components/ApprovalsPanel'
+import { SideNav, type MainTab } from '@/components/SideNav'
 import { OverviewTab } from '@/components/OverviewTab'
 import { SecurityTab } from '@/components/SecurityTab'
 import { WorkspaceTab } from '@/components/WorkspaceTab'
 import { SystemTab } from '@/components/SystemTab'
 import type { AdminState } from '@/types'
-
-type MainTab = 'overview' | 'security' | 'workspace' | 'system'
 
 export default function App() {
   const token = ''
@@ -96,6 +95,7 @@ export default function App() {
       'memory_updated',
       'skills_updated',
       'plugins_updated',
+      'cache_updated',
     ]
     es.onopen = () => {
       setConnected(true)
@@ -183,21 +183,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Center Primary Navigation Tabs (Travelling Liquid Glass Lens) */}
-          <div className="hidden md:block">
-            <GlassTabs
-              aria-label="Console Navigation"
-              size="sm"
-              value={activeTab}
-              onValueChange={(v) => setActiveTab(v as MainTab)}
-              options={[
-                { value: 'overview', label: '总控台' },
-                { value: 'security', label: '安全与隧道' },
-                { value: 'workspace', label: '工作区与插件' },
-                { value: 'system', label: '系统与部署' },
-              ]}
-            />
-          </div>
+
 
           {/* Right Quick Actions Group */}
           <div className="flex items-center gap-2 shrink-0">
@@ -255,8 +241,21 @@ export default function App() {
         />
       </div>
 
-      {/* Main Single-Screen 2-Column Cockpit (strictly bounded to remaining viewport height) */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 overflow-hidden">
+      {/* Main Single-Screen Cockpit with Persistent Left Navigation Rail */}
+      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+        <SideNav
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          state={state}
+          onClearCache={() =>
+            runAction(
+              () => apiRequest(token, '/api/cache/clear', { method: 'POST' }),
+              '已清空 MCP 智能缓存',
+            )
+          }
+        />
+
+        <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-12 overflow-hidden">
         {/* Left Column: Persistent KPI + Live Approvals + Slide-to-Kill */}
         <section className="min-h-0 lg:col-span-5 xl:col-span-4 overflow-hidden">
           <ApprovalsPanel
@@ -521,7 +520,8 @@ export default function App() {
             />
           )}
         </section>
-      </main>
+        </main>
+      </div>
     </div>
   )
 }

@@ -19,6 +19,7 @@ import (
 	"nodebridge/internal/core/audit"
 	"nodebridge/internal/core/policy"
 	"nodebridge/internal/core/session"
+	"nodebridge/internal/platform/process"
 )
 
 type DesktopClipboardReadInput struct{}
@@ -231,6 +232,7 @@ func readOSClipboard(ctx context.Context) (string, error) {
 	switch runtime.GOOS {
 	case "windows":
 		cmd = exec.CommandContext(runCtx, "powershell.exe", "-NoProfile", "-Command", "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Clipboard -Raw")
+		process.HideWindow(cmd)
 	case "darwin":
 		cmd = exec.CommandContext(runCtx, "pbpaste")
 	default:
@@ -251,6 +253,7 @@ func writeOSClipboard(ctx context.Context, text string) error {
 	switch runtime.GOOS {
 	case "windows":
 		cmd = exec.CommandContext(runCtx, "powershell.exe", "-NoProfile", "-Command", "Set-Clipboard -Value ([Console]::In.ReadToEnd())")
+		process.HideWindow(cmd)
 	case "darwin":
 		cmd = exec.CommandContext(runCtx, "pbcopy")
 	default:
@@ -277,6 +280,7 @@ Start-Sleep -Milliseconds 1200
 $n.Dispose()
 `
 		cmd := exec.CommandContext(runCtx, "powershell.exe", "-NoProfile", "-STA", "-Command", ps)
+		process.HideWindow(cmd)
 		cmd.Env = append(os.Environ(), "NB_NOTIFY_TITLE="+title, "NB_NOTIFY_MSG="+msg)
 		return cmd.Run()
 	}
@@ -299,6 +303,7 @@ $g.Dispose()
 $bmp.Dispose()
 `
 		cmd := exec.CommandContext(runCtx, "powershell.exe", "-NoProfile", "-STA", "-Command", ps)
+		process.HideWindow(cmd)
 		cmd.Env = append(os.Environ(), "NB_SHOT_PATH="+outPath)
 		out, err := cmd.CombinedOutput()
 		if err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"nodebridge/internal/core/audit"
+	"nodebridge/internal/platform/process"
 )
 
 type DBQueryInput struct {
@@ -135,6 +136,7 @@ finally:
 	stdout := &limitedBuffer{max: 2 * 1024 * 1024}
 	stderr := &limitedBuffer{max: 64 * 1024}
 	cmd := exec.CommandContext(runCtx, pyBin, "-c", pyScript)
+	process.HideWindow(cmd)
 	cmd.Env = append(os.Environ(),
 		"NB_DB_PATH="+dbPath,
 		"NB_DB_SQL="+sqlText,

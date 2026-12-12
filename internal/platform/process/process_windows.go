@@ -71,7 +71,8 @@ func Start(spec Spec) (Handle, error) {
 		return nil, err
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: createNewProcessGroup,
+		HideWindow:    true,
+		CreationFlags: createNewProcessGroup | createNoWindow,
 	}
 
 	job, err := createKillOnCloseJob()

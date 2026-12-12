@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"nodebridge/internal/config"
+	"nodebridge/internal/platform/process"
 )
 
 var tryCloudflareURLPattern = regexp.MustCompile(`https://[a-zA-Z0-9-]+\.trycloudflare\.com`)
@@ -502,6 +503,7 @@ func (c *CloudflaredConnector) runOnce(ctx context.Context, bin string) (bool, e
 		cmd = c.opts.CommandFactory(attemptCtx, bin, args...)
 	} else {
 		cmd = exec.CommandContext(attemptCtx, bin, args...)
+		process.HideWindow(cmd)
 	}
 
 	stdout, err := cmd.StdoutPipe()

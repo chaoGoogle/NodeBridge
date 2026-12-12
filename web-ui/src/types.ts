@@ -198,6 +198,18 @@ export interface PluginInfo {
   last_error?: string
 }
 
+export interface CacheStats {
+  entries?: number
+  max_entries?: number
+  hits?: number
+  misses?: number
+  evictions?: number
+  invalidations?: number
+  hit_rate?: number
+  namespaces?: Record<string, number>
+  updated_at?: string
+}
+
 export interface AdminState {
   device_id?: string
   mcp_listen?: string
@@ -219,4 +231,5 @@ export interface AdminState {
   memories?: MemoryEntry[]
   skills?: SkillSummary[]
   plugins?: PluginInfo[]
+  cache?: CacheStats | null
 }

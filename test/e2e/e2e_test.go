@@ -178,13 +178,13 @@ func TestStageOneEndToEndMCPWorkflow(t *testing.T) {
 	}
 	defer cs.Close()
 
-	// 验证全部 41 个 MCP 工具（12 大内置与扩展插件共暴露 41 个工具）均已暴露
+	// 验证全部 45 个 MCP 工具（14 大内置与扩展插件共暴露 45 个工具）均已暴露
 	listToolsRes, err := cs.ListTools(ctx, &mcp.ListToolsParams{})
 	if err != nil {
 		t.Fatalf("ListTools 失败: %v", err)
 	}
-	if len(listToolsRes.Tools) != 41 {
-		t.Fatalf("期望暴露 41 个 MCP 工具，实际 %d", len(listToolsRes.Tools))
+	if len(listToolsRes.Tools) != 45 {
+		t.Fatalf("期望暴露 45 个 MCP 工具，实际 %d", len(listToolsRes.Tools))
 	}
 
 	// 辅助函数：调用本地管理 API

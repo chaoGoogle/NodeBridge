@@ -1,6 +1,6 @@
 import { memo, useState } from 'react'
 import { Copy, Globe, KeyRound, Link2Off, Plug, ShieldOff } from 'lucide-react'
-import { GlassActionButton, GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { copyToClipboard, formatTime } from '@/api'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -27,7 +27,10 @@ export const SecurityTab = memo(function SecurityTab({
   const relay = state.relay ?? {}
   const clients = state.oauth_clients ?? []
   const codes = state.pairing_codes ?? []
-  const isConnected = Boolean(relay.allow_remote_traffic && relay.public_url)
+  const mcpEndpoint =
+    relay.mcp_endpoint ||
+    (relay.public_url ? `${relay.public_url.replace(/\/+$/, '')}/mcp` : '')
+  const isConnected = Boolean(relay.connected && !relay.disconnected_by_user && mcpEndpoint)
 
   const handleCopy = async (text: string, label: string) => {
     const ok = await copyToClipboard(text)
@@ -53,13 +56,14 @@ export const SecurityTab = memo(function SecurityTab({
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <span className="truncate font-mono text-sky-400">
-              {relay.public_url || '尚未建立公网隧道（可在「系统与部署」中一键配置）'}
+              {mcpEndpoint || '尚未建立公网隧道（可在「系统与部署」中一键配置）'}
             </span>
-            {relay.public_url && (
+            {mcpEndpoint && (
               <GlassButton
                 size="sm"
                 icon={<Copy className="h-3 w-3" />}
-                onClick={() => void handleCopy(relay.public_url!, '公网地址')}
+                iconPosition="start"
+                onClick={() => void handleCopy(mcpEndpoint, 'MCP 公网地址')}
               >
                 复制
               </GlassButton>
@@ -71,32 +75,26 @@ export const SecurityTab = memo(function SecurityTab({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <GlassActionButton
+          <GlassButton
             size="sm"
             material="tinted"
             className="bg-emerald-600 text-white"
-            pendingLabel="连接中…"
-            successLabel="已连接"
-            resetAfter={2000}
-            onAction={onConnectRelay}
+            icon={<Plug className="h-3.5 w-3.5" />}
+            iconPosition="start"
+            onClick={() => onConnectRelay()}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <Plug className="h-3.5 w-3.5" /> 连接隧道
-            </span>
-          </GlassActionButton>
-          <GlassActionButton
+            连接隧道
+          </GlassButton>
+          <GlassButton
             size="sm"
             material="tinted"
             className="bg-rose-600/90 text-white"
-            pendingLabel="断开中…"
-            successLabel="已断开"
-            resetAfter={2000}
-            onAction={onDisconnectRelay}
+            icon={<Link2Off className="h-3.5 w-3.5" />}
+            iconPosition="start"
+            onClick={() => onDisconnectRelay()}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <Link2Off className="h-3.5 w-3.5" /> 断开公网流量
-            </span>
-          </GlassActionButton>
+            断开公网流量
+          </GlassButton>
         </div>
       </GlassCard>
 
@@ -168,7 +166,11 @@ export const SecurityTab = memo(function SecurityTab({
                 size="sm"
                 material="tinted"
                 className="bg-rose-600/90 text-white"
-                onClick={() => void onRevokeAllOAuth()}
+                onClick={() => {
+                  if (window.confirm('确认吊销全部已授权 OAuth 客户端及访问令牌？')) {
+                    void onRevokeAllOAuth()
+                  }
+                }}
               >
                 全部吊销
               </GlassButton>

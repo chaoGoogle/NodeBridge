@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Moon, Pause, Play, RefreshCw, Shield, Sun } from 'lucide-react'
 import {
-  GlassActionButton,
+  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
@@ -77,8 +77,34 @@ export default function App() {
     void refreshState(true)
 
     const es = new EventSource('/api/events')
-    es.onopen = () => setConnected(true)
-    es.onmessage = () => scheduleRefresh()
+    const onServerEvent = () => scheduleRefresh()
+    const sseEvents = [
+      'connected',
+      'approval_created',
+      'approval_resolved',
+      'grants_updated',
+      'pause_changed',
+      'workspaces_updated',
+      'task_updated',
+      'audit_recorded',
+      'relay_updated',
+      'oauth_auth_requested',
+      'oauth_auth_resolved',
+      'oauth_clients_updated',
+      'oauth_pairing_created',
+      'plan_updated',
+      'memory_updated',
+      'skills_updated',
+      'plugins_updated',
+    ]
+    es.onopen = () => {
+      setConnected(true)
+      scheduleRefresh()
+    }
+    es.onmessage = onServerEvent
+    for (const evt of sseEvents) {
+      es.addEventListener(evt, onServerEvent)
+    }
     es.onerror = () => setConnected(false)
 
     const poll = window.setInterval(() => {
@@ -113,7 +139,11 @@ export default function App() {
   )
 
   const isPaused = Boolean(state.pause?.paused)
-  const isRelayOnline = Boolean(state.relay?.allow_remote_traffic && state.relay?.public_url)
+  const isRelayOnline = Boolean(
+    state.relay?.connected &&
+      !state.relay?.disconnected_by_user &&
+      (state.relay?.mcp_endpoint || state.relay?.public_url),
+  )
 
   return (
     <div className="nb-stage relative flex h-dvh w-screen flex-col overflow-hidden p-3 gap-3">
@@ -171,14 +201,13 @@ export default function App() {
 
           {/* Right Quick Actions Group */}
           <div className="flex items-center gap-2 shrink-0">
-            <GlassActionButton
+            <GlassButton
               size="sm"
               material="tinted"
               className={isPaused ? 'bg-emerald-600 text-white' : 'bg-amber-600/90 text-white'}
-              pendingLabel="处理中…"
-              successLabel={isPaused ? '已恢复' : '已暂停'}
-              resetAfter={1800}
-              onAction={() =>
+              icon={isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+              iconPosition="start"
+              onClick={() =>
                 runAction(
                   () =>
                     isPaused
@@ -187,14 +216,12 @@ export default function App() {
                           method: 'POST',
                           body: JSON.stringify({ reason: '用户在控制台暂停新任务' }),
                         }),
+                  isPaused ? '已恢复接收任务' : '已暂停接收新任务',
                 )
               }
             >
-              <span className="inline-flex items-center gap-1">
-                {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                {isPaused ? '恢复' : '暂停'}
-              </span>
-            </GlassActionButton>
+              {isPaused ? '恢复' : '暂停'}
+            </GlassButton>
 
             <GlassButtonGroup size="sm">
               <GlassButtonGroupItem
@@ -427,11 +454,11 @@ export default function App() {
                 )
               }
               onViewSkill={async (name) => {
-                const res = await apiRequest<{ content?: string }>(
+                const res = await apiRequest<{ skill?: { content?: string }; content?: string }>(
                   token,
                   `/api/workflow/skills?name=${encodeURIComponent(name)}`,
                 )
-                return res?.content || '(空技能内容)'
+                return res?.skill?.content || res?.content || '(空技能内容)'
               }}
               onDeleteSkill={(name) =>
                 runAction(
@@ -468,11 +495,11 @@ export default function App() {
                 )
               }
               onLoadLogs={async () => {
-                const res = await apiRequest<{ lines?: string[]; content?: string }>(
+                const res = await apiRequest<{ lines?: string[]; text?: string }>(
                   token,
                   '/api/service/logs?lines=120',
                 )
-                return res?.content || (res?.lines ?? []).join('\n')
+                return res?.text || (res?.lines ?? []).join('\n')
               }}
               onSetupCheck={() => apiRequest(token, '/api/setup/check')}
               onInstallCloudflared={() =>

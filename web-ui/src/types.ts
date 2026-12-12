@@ -1,17 +1,21 @@
 export interface RelayStatus {
   enabled?: boolean
   mode?: string
-  state?: string
+  provider?: string
+  device_id?: string
+  connected?: boolean
+  disconnected_by_user?: boolean
   public_url?: string
-  allow_remote_traffic?: boolean
+  mcp_endpoint?: string
   last_error?: string
+  reconnect_count?: number
   updated_at?: string
 }
 
 export interface PauseState {
   paused?: boolean
   reason?: string
-  since?: string
+  updated_at?: string
 }
 
 export interface SecurityMode {
@@ -21,8 +25,13 @@ export interface SecurityMode {
 }
 
 export interface Workspace {
-  id: string
-  root: string
+  ID?: string
+  Root?: string
+  RealRoot?: string
+  ReadOnly?: boolean
+  DenyGlobs?: string[] | null
+  id?: string
+  root?: string
   read_only?: boolean
 }
 
@@ -50,13 +59,18 @@ export interface WorkspaceGrant {
 
 export interface TaskItem {
   id: string
+  tool_name?: string
+  executable?: string
   command?: string
   args?: string[]
+  cwd?: string
   workspace_id?: string
   status: string
   exit_code?: number
+  created_at?: string
   started_at?: string
   finished_at?: string
+  output_summary?: string
   output_tail?: string
 }
 
@@ -102,14 +116,42 @@ export interface PairingCode {
 }
 
 export interface AutostartStatus {
-  supported?: boolean
-  installed?: boolean
-  running?: boolean
-  manager?: string
-  scope?: string
   service_name?: string
-  log_path?: string
+  platform?: string
+  scope?: string
+  backend?: string
+  installed?: boolean
+  enabled?: boolean
+  running?: boolean
+  state?: string
+  boot_before_login?: boolean
+  unit_or_task_path?: string
+  executable_path?: string
+  config_path?: string
+  env_file_path?: string
+  log_file_path?: string
+  relay_mode?: string
   error?: string
+}
+
+export interface SetupCheckItem {
+  id: string
+  name: string
+  status: 'ok' | 'warn' | 'fail' | string
+  detail: string
+  action_hint?: string
+  can_install?: boolean
+}
+
+export interface SetupCheckResult {
+  items?: SetupCheckItem[]
+  current_config?: {
+    config_path?: string
+    relay_mode?: string
+    public_url?: string
+    oauth_enabled?: boolean
+    has_tunnel_token?: boolean
+  }
 }
 
 export interface PlanStep {
@@ -129,7 +171,9 @@ export interface WorkflowPlan {
 export interface MemoryEntry {
   workspace_id: string
   key: string
-  value: string
+  category?: string
+  content?: string
+  value?: string
   updated_at?: string
 }
 
@@ -144,10 +188,13 @@ export interface PluginInfo {
   name: string
   version?: string
   description?: string
+  source?: string
   essential?: boolean
   enabled: boolean
-  healthy?: boolean
+  status?: string
   tools?: string[]
+  call_count?: number
+  error_count?: number
   last_error?: string
 }
 

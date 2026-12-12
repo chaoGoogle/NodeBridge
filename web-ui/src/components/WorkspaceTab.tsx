@@ -1,6 +1,6 @@
 import { memo, useState } from 'react'
 import { BookOpen, Brain, FolderOpen, FolderPlus, HeartPulse, Plus, Puzzle, Trash2 } from 'lucide-react'
-import { GlassActionButton, GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import type { AdminState } from '@/types'
 
@@ -89,16 +89,16 @@ export const WorkspaceTab = memo(function WorkspaceTab({
                 value={wsId}
                 onChange={(e) => setWsId(e.target.value)}
                 placeholder="ID（如 project）"
-                className="rounded-lg border border-[var(--border-strong)] bg-black/20 px-2.5 py-1.5 text-xs outline-none focus:border-sky-400"
+                className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--foreground)] outline-none focus:border-sky-400"
               />
               <div className="col-span-2 flex gap-1.5">
                 <input
                   value={wsRoot}
                   onChange={(e) => setWsRoot(e.target.value)}
                   placeholder="绝对路径"
-                  className="flex-1 rounded-lg border border-[var(--border-strong)] bg-black/20 px-2.5 py-1.5 font-mono text-xs outline-none focus:border-sky-400"
+                  className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)] outline-none focus:border-sky-400"
                 />
-                <GlassButton size="sm" icon={<FolderPlus className="h-3.5 w-3.5" />} onClick={() => void handlePick()}>
+                <GlassButton size="sm" icon={<FolderPlus className="h-3.5 w-3.5" />} iconPosition="start" onClick={() => void handlePick()}>
                   浏览
                 </GlassButton>
               </div>
@@ -118,33 +118,43 @@ export const WorkspaceTab = memo(function WorkspaceTab({
         )}
 
         <div className="mt-2 min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-1 nb-scroll">
-          {workspaces.map((ws) => (
-            <div
-              key={ws.id}
-              className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs"
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-semibold">{ws.id}</span>
-                  {ws.read_only && (
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-400">
-                      只读
-                    </span>
-                  )}
-                </div>
-                <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">
-                  {ws.root}
-                </div>
-              </div>
-              <GlassButton
-                size="sm"
-                icon={<Trash2 className="h-3 w-3" />}
-                onClick={() => void onDeleteWorkspace(ws.id)}
+          {workspaces.map((ws) => {
+            const wsIdVal = ws.ID ?? ws.id ?? ''
+            const wsRootVal = ws.Root ?? ws.root ?? ''
+            const wsRO = Boolean(ws.ReadOnly ?? ws.read_only)
+            return (
+              <div
+                key={wsIdVal || wsRootVal}
+                className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs"
               >
-                移除
-              </GlassButton>
-            </div>
-          ))}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-semibold">{wsIdVal || '(未命名)'}</span>
+                    {wsRO && (
+                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-500 dark:text-amber-400">
+                        只读
+                      </span>
+                    )}
+                  </div>
+                  <div className="truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+                    {wsRootVal}
+                  </div>
+                </div>
+                <GlassButton
+                  size="sm"
+                  icon={<Trash2 className="h-3 w-3" />}
+                  iconPosition="start"
+                  onClick={() => {
+                    if (wsIdVal && window.confirm(`确认移除授权工作区「${wsIdVal}」？`)) {
+                      void onDeleteWorkspace(wsIdVal)
+                    }
+                  }}
+                >
+                  移除
+                </GlassButton>
+              </div>
+            )
+          })}
         </div>
       </GlassCard>
 
@@ -172,50 +182,66 @@ export const WorkspaceTab = memo(function WorkspaceTab({
             />
           </div>
           {subView === 'plugins' && (
-            <GlassActionButton
+            <GlassButton
               size="sm"
-              pendingLabel="检查中…"
-              successLabel="检查完成"
-              resetAfter={2000}
-              onAction={onPluginHealthCheck}
+              icon={<HeartPulse className="h-3.5 w-3.5" />}
+              iconPosition="start"
+              onClick={() => onPluginHealthCheck()}
             >
-              <span className="inline-flex items-center gap-1">
-                <HeartPulse className="h-3.5 w-3.5" /> 健康检查
-              </span>
-            </GlassActionButton>
+              健康检查
+            </GlassButton>
           )}
         </div>
 
         <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-1 nb-scroll text-xs">
           {subView === 'plugins' && (
-            plugins.map((pl) => (
-              <div
-                key={pl.id}
-                className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold truncate">
-                    {pl.name}{' '}
-                    <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
-                      {pl.id}
-                    </span>
+            plugins.map((pl) => {
+              const statusColor =
+                pl.status === 'healthy'
+                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  : pl.status === 'disabled'
+                    ? 'bg-slate-500/20 text-slate-600 dark:text-slate-300'
+                    : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+              return (
+                <div
+                  key={pl.id}
+                  className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold truncate">{pl.name}</span>
+                      <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
+                        {pl.id}
+                      </span>
+                      {pl.status && (
+                        <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${statusColor}`}>
+                          {pl.status}
+                        </span>
+                      )}
+                    </div>
+                    {pl.description && (
+                      <p className="truncate text-[10px] text-[var(--muted-foreground)]">
+                        {pl.description}
+                      </p>
+                    )}
+                    {pl.last_error && (
+                      <p className="truncate text-[10px] text-rose-500 dark:text-rose-400">
+                        ERR: {pl.last_error}
+                      </p>
+                    )}
                   </div>
-                  {pl.description && (
-                    <p className="truncate text-[10px] text-[var(--muted-foreground)]">
-                      {pl.description}
-                    </p>
-                  )}
+                  <Switch
+                    size="sm"
+                    label={pl.essential ? '核心' : ''}
+                    checked={pl.enabled}
+                    disabled={Boolean(pl.essential)}
+                    onChange={(v) => {
+                      if (!pl.essential) void onTogglePlugin(pl.id, v)
+                    }}
+                  />
                 </div>
-                <Switch
-                  size="sm"
-                  label={pl.essential ? '核心' : ''}
-                  checked={pl.enabled}
-                  onChange={(v) => {
-                    if (!pl.essential) void onTogglePlugin(pl.id, v)
-                  }}
-                />
-              </div>
-            ))
+              )
+            })
           )}
 
           {subView === 'memories' && (
@@ -228,11 +254,18 @@ export const WorkspaceTab = memo(function WorkspaceTab({
                   className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2"
                 >
                   <div className="min-w-0">
-                    <div className="font-mono text-[11px] font-semibold">
-                      {m.workspace_id} / {m.key}
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold">
+                      <span>
+                        {m.workspace_id} / {m.key}
+                      </span>
+                      {m.category && (
+                        <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-normal text-[var(--muted-foreground)]">
+                          {m.category}
+                        </span>
+                      )}
                     </div>
                     <p className="truncate text-[10px] text-[var(--muted-foreground)]">
-                      {m.value}
+                      {m.content ?? m.value ?? ''}
                     </p>
                   </div>
                   <GlassButton

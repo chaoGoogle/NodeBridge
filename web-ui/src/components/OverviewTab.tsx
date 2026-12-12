@@ -115,12 +115,13 @@ export const OverviewTab = memo(function OverviewTab({
                         {t.status}
                       </span>
                       <span className="truncate font-mono font-medium">
-                        {t.command} {(t.args ?? []).join(' ')}
+                        {t.executable || t.command || t.tool_name || 'task'}{' '}
+                        {(t.args ?? []).join(' ')}
                       </span>
                     </div>
-                    {t.output_tail && (
+                    {(t.output_summary || t.output_tail) && (
                       <p className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
-                        {t.output_tail}
+                        {t.output_summary || t.output_tail}
                       </p>
                     )}
                   </div>

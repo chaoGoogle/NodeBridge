@@ -1,7 +1,8 @@
-import { memo, useState } from 'react'
-import { Cloud, FileText, Power, RefreshCw, Rocket, Server, Trash2 } from 'lucide-react'
-import { GlassActionButton, GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
-import type { AdminState } from '@/types'
+import { memo, useEffect, useRef, useState } from 'react'
+import { AlertTriangle, CheckCircle2, Cloud, FileText, Power, RefreshCw, Rocket, Server, Trash2, XCircle } from 'lucide-react'
+import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
+import type { AdminState, SetupCheckResult } from '@/types'
 
 interface Props {
   state: AdminState
@@ -9,7 +10,7 @@ interface Props {
   onRestartService: () => Promise<void>
   onUninstallService: () => Promise<void>
   onLoadLogs: () => Promise<string>
-  onSetupCheck: () => Promise<any>
+  onSetupCheck: () => Promise<SetupCheckResult>
   onInstallCloudflared: () => Promise<void>
   onSubmitDeploy: (payload: Record<string, any>) => Promise<void>
 }
@@ -26,12 +27,26 @@ export const SystemTab = memo(function SystemTab({
 }: Props) {
   const [subView, setSubView] = useState<'deploy' | 'logs'>('deploy')
   const [logs, setLogs] = useState('')
-  const [checkResult, setCheckResult] = useState<string>('')
-  const [relayMode, setRelayMode] = useState<'cloudflared_quick' | 'cloudflared_named' | 'external'>('cloudflared_quick')
+  const [checkResult, setCheckResult] = useState<SetupCheckResult | null>(null)
+  const [relayMode, setRelayMode] = useState<'cloudflared_quick' | 'cloudflared_named' | 'external'>('cloudflared_named')
   const [publicURL, setPublicURL] = useState('')
   const [tunnelToken, setTunnelToken] = useState('')
+  const [restartAfter, setRestartAfter] = useState(true)
+  const [hasSavedToken, setHasSavedToken] = useState(false)
+  const userEditedRef = useRef(false)
 
   const auto = state.autostart
+
+  useEffect(() => {
+    if (userEditedRef.current) return
+    const mode = state.relay?.mode
+    if (mode === 'cloudflared_quick' || mode === 'cloudflared_named' || mode === 'external') {
+      setRelayMode(mode)
+    }
+    if (state.relay?.public_url && mode !== 'cloudflared_quick') {
+      setPublicURL(state.relay.public_url.replace(/\/mcp\/?$/, ''))
+    }
+  }, [state.relay?.mode, state.relay?.public_url])
 
   const handleLoadLogs = async () => {
     const txt = await onLoadLogs()
@@ -40,12 +55,34 @@ export const SystemTab = memo(function SystemTab({
 
   const handleCheck = async () => {
     const res = await onSetupCheck()
-    setCheckResult(JSON.stringify(res, null, 2))
+    setCheckResult(res)
+    const cfg = res?.current_config
+    if (cfg) {
+      setHasSavedToken(Boolean(cfg.has_tunnel_token))
+      if (!userEditedRef.current) {
+        if (
+          cfg.relay_mode === 'cloudflared_quick' ||
+          cfg.relay_mode === 'cloudflared_named' ||
+          cfg.relay_mode === 'external'
+        ) {
+          setRelayMode(cfg.relay_mode)
+        }
+        if (cfg.public_url) {
+          setPublicURL(cfg.public_url.replace(/\/mcp\/?$/, ''))
+        }
+      }
+    }
   }
 
   const handleDeploy = async () => {
-    const payload: Record<string, any> = { relay_mode: relayMode }
-    if (publicURL.trim()) payload.public_url = publicURL.trim()
+    const payload: Record<string, any> = {
+      relay_mode: relayMode,
+      restart_after: restartAfter,
+    }
+    const cleanURL = publicURL.trim().replace(/\/mcp\/?$/, '').replace(/\/+$/, '')
+    if (relayMode !== 'cloudflared_quick' && cleanURL) {
+      payload.public_url = cleanURL
+    }
     if (tunnelToken.trim()) payload.tunnel_token = tunnelToken.trim()
     await onSubmitDeploy(payload)
   }
@@ -74,25 +111,27 @@ export const SystemTab = memo(function SystemTab({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <GlassActionButton
+          <GlassButton
             size="sm"
             material="tinted"
             className="bg-sky-600 text-white"
-            pendingLabel="重启中…"
-            successLabel="已重启"
-            resetAfter={2500}
-            onAction={onRestartService}
+            icon={<RefreshCw className="h-3.5 w-3.5" />}
+            iconPosition="start"
+            onClick={() => onRestartService()}
           >
-            <span className="inline-flex items-center gap-1.5">
-              <RefreshCw className="h-3.5 w-3.5" /> 重启服务
-            </span>
-          </GlassActionButton>
+            重启服务
+          </GlassButton>
           <GlassButton
             size="sm"
             material="tinted"
             className="bg-amber-600/90 text-white"
             icon={<Power className="h-3.5 w-3.5" />}
-            onClick={() => void onStopService()}
+            iconPosition="start"
+            onClick={() => {
+              if (window.confirm('确认停止本地 NodeBridge 守护进程？（停止后控制台将暂时断开）')) {
+                void onStopService()
+              }
+            }}
           >
             停止服务
           </GlassButton>
@@ -101,7 +140,12 @@ export const SystemTab = memo(function SystemTab({
             material="tinted"
             className="bg-rose-600/90 text-white"
             icon={<Trash2 className="h-3.5 w-3.5" />}
-            onClick={() => void onUninstallService()}
+            iconPosition="start"
+            onClick={() => {
+              if (window.confirm('确认卸载开机自启动服务？')) {
+                void onUninstallService()
+              }
+            }}
           >
             卸载自启动
           </GlassButton>
@@ -133,17 +177,14 @@ export const SystemTab = memo(function SystemTab({
               <GlassButton size="sm" onClick={() => void handleCheck()}>
                 检测环境
               </GlassButton>
-              <GlassActionButton
+              <GlassButton
                 size="sm"
-                pendingLabel="安装中…"
-                successLabel="安装完成"
-                resetAfter={2500}
-                onAction={onInstallCloudflared}
+                icon={<Cloud className="h-3.5 w-3.5" />}
+                iconPosition="start"
+                onClick={() => onInstallCloudflared()}
               >
-                <span className="inline-flex items-center gap-1">
-                  <Cloud className="h-3.5 w-3.5" /> 安装 cloudflared
-                </span>
-              </GlassActionButton>
+                安装 cloudflared
+              </GlassButton>
             </div>
           ) : (
             <GlassButton size="sm" onClick={() => void handleLoadLogs()}>
@@ -158,7 +199,10 @@ export const SystemTab = memo(function SystemTab({
               <div className="grid grid-cols-1 gap-2">
                 <select
                   value={relayMode}
-                  onChange={(e) => setRelayMode(e.target.value as any)}
+                  onChange={(e) => {
+                    userEditedRef.current = true
+                    setRelayMode(e.target.value as any)
+                  }}
                   className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--foreground)] outline-none"
                 >
                   <option value="cloudflared_quick">Cloudflare Quick Tunnel（零域名快速体验）</option>
@@ -169,39 +213,78 @@ export const SystemTab = memo(function SystemTab({
                 {relayMode !== 'cloudflared_quick' && (
                   <input
                     value={publicURL}
-                    onChange={(e) => setPublicURL(e.target.value)}
-                    placeholder="公网地址，例如 https://mcp.yourdomain.com"
+                    onChange={(e) => {
+                      userEditedRef.current = true
+                      setPublicURL(e.target.value)
+                    }}
+                    placeholder="公网根域名，例如 https://mcp.yourdomain.com（无需加 /mcp）"
                     className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)] outline-none"
                   />
                 )}
                 {relayMode === 'cloudflared_named' && (
                   <input
                     value={tunnelToken}
-                    onChange={(e) => setTunnelToken(e.target.value)}
-                    placeholder="Cloudflare Tunnel Token"
+                    onChange={(e) => {
+                      userEditedRef.current = true
+                      setTunnelToken(e.target.value)
+                    }}
+                    placeholder={
+                      hasSavedToken
+                        ? '已保存 Tunnel Token（留空沿用已有 Token，填写则覆盖）'
+                        : 'Cloudflare Tunnel Token（若 service.env 已保存可留空）'
+                    }
                     type="password"
                     className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)] outline-none"
                   />
                 )}
-                <div className="flex justify-end">
-                  <GlassActionButton
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <Switch
+                    size="sm"
+                    label="保存后自动重启服务生效"
+                    checked={restartAfter}
+                    onChange={setRestartAfter}
+                  />
+                  <GlassButton
                     size="sm"
                     material="tinted"
                     className="bg-emerald-600 text-white"
-                    pendingLabel="部署中…"
-                    successLabel="部署已提交"
-                    resetAfter={2500}
-                    onAction={handleDeploy}
+                    icon={<Rocket className="h-3.5 w-3.5" />}
+                    iconPosition="start"
+                    onClick={() => handleDeploy()}
                   >
                     应用部署配置
-                  </GlassActionButton>
+                  </GlassButton>
                 </div>
               </div>
 
-              {checkResult && (
-                <pre className="max-h-40 overflow-auto rounded-xl border border-[var(--border)] bg-slate-900/10 dark:bg-black/40 p-2.5 font-mono text-[11px] text-[var(--foreground)] nb-scroll">
-                  {checkResult}
-                </pre>
+              {checkResult?.items && checkResult.items.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {checkResult.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="nb-row flex items-start gap-2 rounded-xl px-2.5 py-2 text-[11px]"
+                    >
+                      {item.status === 'ok' ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      ) : item.status === 'warn' ? (
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                      ) : (
+                        <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold">{item.name}</div>
+                        <div className="break-all font-mono text-[10px] text-[var(--muted-foreground)]">
+                          {item.detail}
+                        </div>
+                        {item.action_hint && (
+                          <div className="mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+                            {item.action_hint}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           ) : (

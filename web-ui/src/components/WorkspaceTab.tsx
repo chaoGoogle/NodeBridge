@@ -1,12 +1,6 @@
 import { memo, useState } from 'react'
 import { BookOpen, Brain, FolderOpen, FolderPlus, HeartPulse, Plus, Puzzle, Trash2 } from 'lucide-react'
-import { GlassActionButton, GlassButton, GlassCard } from '@/components/liquid-glass'
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionTrigger,
-} from '@/components/liquid-glass/glass-accordion'
+import { GlassActionButton, GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import type { AdminState } from '@/types'
 
@@ -34,6 +28,7 @@ export const WorkspaceTab = memo(function WorkspaceTab({
   onDeleteSkill,
 }: Props) {
   const [showAdd, setShowAdd] = useState(false)
+  const [subView, setSubView] = useState<'plugins' | 'memories' | 'skills'>('plugins')
   const [wsId, setWsId] = useState('')
   const [wsRoot, setWsRoot] = useState('')
   const [wsReadOnly, setWsReadOnly] = useState(false)
@@ -153,144 +148,135 @@ export const WorkspaceTab = memo(function WorkspaceTab({
         </div>
       </GlassCard>
 
-      {/* Secondary Features Collapsed in Accordion: Plugins / Memories / Skills */}
-      <div className="min-h-0 flex-1 overflow-y-auto nb-scroll pr-0.5">
-        <GlassAccordion variant="tiles" className="w-full" collapsible>
-            <GlassAccordionItem value="plugins">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <Puzzle className="h-3.5 w-3.5 text-sky-400" />
-                  模块化插件管理（{plugins.filter((p) => p.enabled).length}/{plugins.length} 已启用）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-end">
-                    <GlassActionButton
-                      size="sm"
-                      pendingLabel="检查中…"
-                      successLabel="检查完成"
-                      resetAfter={2000}
-                      onAction={onPluginHealthCheck}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <HeartPulse className="h-3.5 w-3.5" /> 健康检查
-                      </span>
-                    </GlassActionButton>
+      {/* Direct Tabbed Panel: Plugins / Memories / Skills (No Accordion Folding) */}
+      <GlassCard className="flex min-h-0 flex-1 flex-col rounded-2xl p-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+          <div className="flex items-center gap-2">
+            {subView === 'plugins' ? (
+              <Puzzle className="h-4 w-4 text-sky-400" />
+            ) : subView === 'memories' ? (
+              <Brain className="h-4 w-4 text-purple-400" />
+            ) : (
+              <BookOpen className="h-4 w-4 text-emerald-400" />
+            )}
+            <GlassTabs
+              aria-label="Workspace resources"
+              size="sm"
+              value={subView}
+              onValueChange={(v) => setSubView(v as 'plugins' | 'memories' | 'skills')}
+              options={[
+                { value: 'plugins', label: `插件 (${plugins.filter((p) => p.enabled).length}/${plugins.length})` },
+                { value: 'memories', label: `记忆 (${memories.length})` },
+                { value: 'skills', label: `技能 (${skills.length})` },
+              ]}
+            />
+          </div>
+          {subView === 'plugins' && (
+            <GlassActionButton
+              size="sm"
+              pendingLabel="检查中…"
+              successLabel="检查完成"
+              resetAfter={2000}
+              onAction={onPluginHealthCheck}
+            >
+              <span className="inline-flex items-center gap-1">
+                <HeartPulse className="h-3.5 w-3.5" /> 健康检查
+              </span>
+            </GlassActionButton>
+          )}
+        </div>
+
+        <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-1 nb-scroll text-xs">
+          {subView === 'plugins' && (
+            plugins.map((pl) => (
+              <div
+                key={pl.id}
+                className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">
+                    {pl.name}{' '}
+                    <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
+                      {pl.id}
+                    </span>
                   </div>
-                  <div className="space-y-1.5 max-h-44 overflow-y-auto nb-scroll">
-                    {plugins.map((pl) => (
-                      <div
-                        key={pl.id}
-                        className="nb-row flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold truncate">
-                            {pl.name}{' '}
-                            <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
-                              {pl.id}
-                            </span>
-                          </div>
-                          {pl.description && (
-                            <p className="truncate text-[10px] text-[var(--muted-foreground)]">
-                              {pl.description}
-                            </p>
-                          )}
-                        </div>
-                        <Switch
-                          size="sm"
-                          label={pl.essential ? '核心' : ''}
-                          checked={pl.enabled}
-                          onChange={(v) => {
-                            if (!pl.essential) void onTogglePlugin(pl.id, v)
-                          }}
-                        />
-                      </div>
-                    ))}
+                  {pl.description && (
+                    <p className="truncate text-[10px] text-[var(--muted-foreground)]">
+                      {pl.description}
+                    </p>
+                  )}
+                </div>
+                <Switch
+                  size="sm"
+                  label={pl.essential ? '核心' : ''}
+                  checked={pl.enabled}
+                  onChange={(v) => {
+                    if (!pl.essential) void onTogglePlugin(pl.id, v)
+                  }}
+                />
+              </div>
+            ))
+          )}
+
+          {subView === 'memories' && (
+            memories.length === 0 ? (
+              <p className="py-8 text-center text-[var(--muted-foreground)]">暂无沉淀的项目记忆</p>
+            ) : (
+              memories.map((m) => (
+                <div
+                  key={`${m.workspace_id}:${m.key}`}
+                  className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono text-[11px] font-semibold">
+                      {m.workspace_id} / {m.key}
+                    </div>
+                    <p className="truncate text-[10px] text-[var(--muted-foreground)]">
+                      {m.value}
+                    </p>
+                  </div>
+                  <GlassButton
+                    size="sm"
+                    onClick={() => void onDeleteMemory(m.workspace_id, m.key)}
+                  >
+                    删除
+                  </GlassButton>
+                </div>
+              ))
+            )
+          )}
+
+          {subView === 'skills' && (
+            skills.length === 0 ? (
+              <p className="py-8 text-center text-[var(--muted-foreground)]">暂无已保存技能</p>
+            ) : (
+              skills.map((sk) => (
+                <div
+                  key={sk.name}
+                  className="nb-row flex items-center justify-between gap-2 rounded-xl px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono font-semibold">{sk.name}</div>
+                    {sk.description && (
+                      <p className="truncate text-[10px] text-[var(--muted-foreground)]">
+                        {sk.description}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <GlassButton size="sm" onClick={() => void handleOpenSkill(sk.name)}>
+                      查看
+                    </GlassButton>
+                    <GlassButton size="sm" onClick={() => void onDeleteSkill(sk.name)}>
+                      删除
+                    </GlassButton>
                   </div>
                 </div>
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-
-            <GlassAccordionItem value="memories">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <Brain className="h-3.5 w-3.5 text-purple-400" />
-                  项目持久化记忆（{memories.length}）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                {memories.length === 0 ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">暂无沉淀的项目记忆。</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto nb-scroll text-xs">
-                    {memories.map((m) => (
-                      <div
-                        key={`${m.workspace_id}:${m.key}`}
-                        className="nb-row flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-mono text-[11px] font-semibold">
-                            {m.workspace_id} / {m.key}
-                          </div>
-                          <p className="truncate text-[10px] text-[var(--muted-foreground)]">
-                            {m.value}
-                          </p>
-                        </div>
-                        <GlassButton
-                          size="sm"
-                          onClick={() => void onDeleteMemory(m.workspace_id, m.key)}
-                        >
-                          删除
-                        </GlassButton>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-
-            <GlassAccordionItem value="skills">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <BookOpen className="h-3.5 w-3.5 text-emerald-400" />
-                  可复用技能 SOP（{skills.length}）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                {skills.length === 0 ? (
-                  <p className="text-xs text-[var(--muted-foreground)]">暂无已保存技能。</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto nb-scroll text-xs">
-                    {skills.map((sk) => (
-                      <div
-                        key={sk.name}
-                        className="nb-row flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-mono font-semibold">{sk.name}</div>
-                          {sk.description && (
-                            <p className="truncate text-[10px] text-[var(--muted-foreground)]">
-                              {sk.description}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <GlassButton size="sm" onClick={() => void handleOpenSkill(sk.name)}>
-                            查看
-                          </GlassButton>
-                          <GlassButton size="sm" onClick={() => void onDeleteSkill(sk.name)}>
-                            删除
-                          </GlassButton>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-        </GlassAccordion>
-      </div>
+              ))
+            )
+          )}
+        </div>
+      </GlassCard>
 
       {/* Inline Skill Preview Overlay */}
       {skillPreview && (

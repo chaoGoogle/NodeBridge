@@ -38,6 +38,7 @@ export default function App() {
       el.setAttribute('data-theme', next)
       el.classList.toggle('dark', next === 'dark')
       el.style.colorScheme = next
+      window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
       try {
         localStorage.setItem('nb_theme', next)
       } catch {
@@ -444,6 +445,12 @@ export default function App() {
           {activeTab === 'system' && (
             <SystemTab
               state={state}
+              onStopService={() =>
+                runAction(
+                  () => apiRequest(token, '/api/service/stop', { method: 'POST' }),
+                  '已下发停止服务指令',
+                )
+              }
               onRestartService={() =>
                 runAction(
                   () => apiRequest(token, '/api/service/restart', { method: 'POST' }),

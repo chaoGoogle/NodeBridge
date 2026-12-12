@@ -170,27 +170,27 @@ export const ApprovalsPanel = memo(function ApprovalsPanel({
       {/* Compact 4-Metric Liquid Glass KPI Strip */}
       <GlassCard className="shrink-0 rounded-2xl p-3">
         <div className="grid grid-cols-4 gap-2 text-center">
-          <div className="rounded-xl bg-white/5 py-1.5 px-1">
-            <div className="text-[10px] text-[var(--muted-foreground)]">待审批</div>
-            <div className="mt-0.5 text-lg font-semibold text-amber-400">
+          <div className="rounded-xl bg-slate-900/5 dark:bg-white/8 py-1.5 px-1">
+            <div className="text-[11px] font-medium text-[var(--muted-foreground)]">待审批</div>
+            <div className="mt-0.5 text-lg font-semibold text-amber-500 dark:text-amber-400">
               <GlassCounter value={totalPending} />
             </div>
           </div>
-          <div className="rounded-xl bg-white/5 py-1.5 px-1">
-            <div className="text-[10px] text-[var(--muted-foreground)]">运行任务</div>
-            <div className="mt-0.5 text-lg font-semibold text-sky-400">
+          <div className="rounded-xl bg-slate-900/5 dark:bg-white/8 py-1.5 px-1">
+            <div className="text-[11px] font-medium text-[var(--muted-foreground)]">运行任务</div>
+            <div className="mt-0.5 text-lg font-semibold text-sky-600 dark:text-sky-400">
               <GlassCounter value={runningTasks} />
             </div>
           </div>
-          <div className="rounded-xl bg-white/5 py-1.5 px-1">
-            <div className="text-[10px] text-[var(--muted-foreground)]">工作区</div>
-            <div className="mt-0.5 text-lg font-semibold text-emerald-400">
+          <div className="rounded-xl bg-slate-900/5 dark:bg-white/8 py-1.5 px-1">
+            <div className="text-[11px] font-medium text-[var(--muted-foreground)]">工作区</div>
+            <div className="mt-0.5 text-lg font-semibold text-emerald-600 dark:text-emerald-400">
               <GlassCounter value={workspacesCount} />
             </div>
           </div>
-          <div className="rounded-xl bg-white/5 py-1.5 px-1">
-            <div className="text-[10px] text-[var(--muted-foreground)]">近期审计</div>
-            <div className="mt-0.5 text-lg font-semibold">
+          <div className="rounded-xl bg-slate-900/5 dark:bg-white/8 py-1.5 px-1">
+            <div className="text-[11px] font-medium text-[var(--muted-foreground)]">近期审计</div>
+            <div className="mt-0.5 text-lg font-semibold text-[var(--foreground)]">
               <GlassCounter value={auditCount} />
             </div>
           </div>

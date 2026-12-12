@@ -1,12 +1,6 @@
 import { memo, useState } from 'react'
 import { Copy, Globe, KeyRound, Link2Off, Plug, ShieldOff } from 'lucide-react'
 import { GlassActionButton, GlassButton, GlassCard } from '@/components/liquid-glass'
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionTrigger,
-} from '@/components/liquid-glass/glass-accordion'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { copyToClipboard, formatTime } from '@/api'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -106,107 +100,105 @@ export const SecurityTab = memo(function SecurityTab({
         </div>
       </GlassCard>
 
-      {/* Collapsible OAuth Pairing & Clients Accordion */}
-      <div className="min-h-0 flex-1 overflow-y-auto nb-scroll pr-0.5">
-        <GlassAccordion variant="tiles" className="w-full" defaultValue={['pairing']} collapsible>
-            <GlassAccordionItem value="pairing">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <KeyRound className="h-3.5 w-3.5 text-sky-400" />
-                  OAuth 2.1 一次性配对码（{codes.length} 个有效）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Switch
-                      size="sm"
-                      label="仅限只读权限"
-                      checked={pairingReadOnly}
-                      onChange={setPairingReadOnly}
-                    />
-                    <GlassButton
-                      size="sm"
-                      material="tinted"
-                      className="bg-sky-600 text-white"
-                      onClick={() => void onCreatePairingCode(pairingReadOnly)}
-                    >
-                      生成新配对码
-                    </GlassButton>
-                  </div>
-                  {codes.length > 0 && (
-                    <div className="space-y-1.5">
-                      {codes.map((c) => (
-                        <div
-                          key={c.code}
-                          className="nb-row flex items-center justify-between rounded-lg px-2.5 py-1.5"
-                        >
-                          <span className="font-mono font-semibold text-emerald-400">{c.code}</span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] text-[var(--muted-foreground)]">
-                              {c.read_only ? '只读' : '读写'} · {formatTime(c.expires_at)}
-                            </span>
-                            <GlassButton
-                              size="sm"
-                              icon={<Copy className="h-3 w-3" />}
-                              onClick={() => void handleCopy(c.code, '配对码')}
-                            >
-                              复制
-                            </GlassButton>
-                          </div>
-                        </div>
-                      ))}
+      {/* Direct 2-Column OAuth Pairing & Clients Cards (No Accordion Folding) */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 overflow-hidden">
+        <GlassCard className="flex min-h-0 flex-col rounded-2xl p-3.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-sky-400" />
+              <span className="text-xs font-semibold">OAuth 2.1 配对码 ({codes.length})</span>
+            </div>
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-sky-600 text-white"
+              onClick={() => void onCreatePairingCode(pairingReadOnly)}
+            >
+              生成配对码
+            </GlassButton>
+          </div>
+          <div className="mt-2.5 shrink-0">
+            <Switch
+              size="sm"
+              label="新配对码仅限只读权限"
+              checked={pairingReadOnly}
+              onChange={setPairingReadOnly}
+            />
+          </div>
+          <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-1 nb-scroll text-xs">
+            {codes.length === 0 ? (
+              <p className="py-6 text-center text-[11px] text-[var(--muted-foreground)]">
+                点击右上角按钮生成一次性配对码
+              </p>
+            ) : (
+              codes.map((c) => (
+                <div
+                  key={c.code}
+                  className="nb-row flex items-center justify-between rounded-xl px-2.5 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      {c.code}
                     </div>
-                  )}
+                    <div className="text-[10px] text-[var(--muted-foreground)]">
+                      {c.read_only ? '只读' : '读写'} · {formatTime(c.expires_at)}
+                    </div>
+                  </div>
+                  <GlassButton
+                    size="sm"
+                    icon={<Copy className="h-3 w-3" />}
+                    onClick={() => void handleCopy(c.code, '配对码')}
+                  >
+                    复制
+                  </GlassButton>
                 </div>
-              </GlassAccordionContent>
-            </GlassAccordionItem>
+              ))
+            )}
+          </div>
+        </GlassCard>
 
-            <GlassAccordionItem value="clients">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <ShieldOff className="h-3.5 w-3.5 text-amber-400" />
-                  已授权 OAuth 客户端（{clients.length}）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                <div className="space-y-2 text-xs">
-                  {clients.length === 0 ? (
-                    <p className="text-[var(--muted-foreground)]">暂无已绑定的远程 OAuth 客户端。</p>
-                  ) : (
-                    <>
-                      <div className="flex justify-end">
-                        <GlassButton
-                          size="sm"
-                          material="tinted"
-                          className="bg-rose-600/90 text-white"
-                          onClick={() => void onRevokeAllOAuth()}
-                        >
-                          全部吊销
-                        </GlassButton>
-                      </div>
-                      {clients.map((c) => (
-                        <div
-                          key={c.client_id}
-                          className="nb-row flex items-center justify-between gap-2 rounded-lg px-2.5 py-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="truncate font-semibold">{c.client_name || c.client_id}</div>
-                            <div className="text-[10px] text-[var(--muted-foreground)]">
-                              {c.read_only ? '只读' : '读写'} · 令牌 {c.active_tokens ?? 0}
-                            </div>
-                          </div>
-                          <GlassButton size="sm" onClick={() => void onRevokeClient(c.client_id)}>
-                            吊销
-                          </GlassButton>
-                        </div>
-                      ))}
-                    </>
-                  )}
+        <GlassCard className="flex min-h-0 flex-col rounded-2xl p-3.5">
+          <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+            <div className="flex items-center gap-2">
+              <ShieldOff className="h-4 w-4 text-amber-400" />
+              <span className="text-xs font-semibold">已授权客户端 ({clients.length})</span>
+            </div>
+            {clients.length > 0 && (
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-rose-600/90 text-white"
+                onClick={() => void onRevokeAllOAuth()}
+              >
+                全部吊销
+              </GlassButton>
+            )}
+          </div>
+          <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-1 nb-scroll text-xs">
+            {clients.length === 0 ? (
+              <p className="py-6 text-center text-[11px] text-[var(--muted-foreground)]">
+                暂无已绑定的远程 OAuth 客户端
+              </p>
+            ) : (
+              clients.map((c) => (
+                <div
+                  key={c.client_id}
+                  className="nb-row flex items-center justify-between gap-2 rounded-xl px-2.5 py-2"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">{c.client_name || c.client_id}</div>
+                    <div className="text-[10px] text-[var(--muted-foreground)]">
+                      {c.read_only ? '只读' : '读写'} · 令牌 {c.active_tokens ?? 0}
+                    </div>
+                  </div>
+                  <GlassButton size="sm" onClick={() => void onRevokeClient(c.client_id)}>
+                    吊销
+                  </GlassButton>
                 </div>
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-        </GlassAccordion>
+              ))
+            )}
+          </div>
+        </GlassCard>
       </div>
     </div>
   )

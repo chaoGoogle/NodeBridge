@@ -1,16 +1,11 @@
 import { memo, useState } from 'react'
-import { Cloud, FileText, RefreshCw, Rocket, Server, Trash2 } from 'lucide-react'
-import { GlassActionButton, GlassButton, GlassCard } from '@/components/liquid-glass'
-import {
-  GlassAccordion,
-  GlassAccordionContent,
-  GlassAccordionItem,
-  GlassAccordionTrigger,
-} from '@/components/liquid-glass/glass-accordion'
+import { Cloud, FileText, Power, RefreshCw, Rocket, Server, Trash2 } from 'lucide-react'
+import { GlassActionButton, GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
 import type { AdminState } from '@/types'
 
 interface Props {
   state: AdminState
+  onStopService: () => Promise<void>
   onRestartService: () => Promise<void>
   onUninstallService: () => Promise<void>
   onLoadLogs: () => Promise<string>
@@ -21,6 +16,7 @@ interface Props {
 
 export const SystemTab = memo(function SystemTab({
   state,
+  onStopService,
   onRestartService,
   onUninstallService,
   onLoadLogs,
@@ -28,6 +24,7 @@ export const SystemTab = memo(function SystemTab({
   onInstallCloudflared,
   onSubmitDeploy,
 }: Props) {
+  const [subView, setSubView] = useState<'deploy' | 'logs'>('deploy')
   const [logs, setLogs] = useState('')
   const [checkResult, setCheckResult] = useState<string>('')
   const [relayMode, setRelayMode] = useState<'cloudflared_quick' | 'cloudflared_named' | 'external'>('cloudflared_quick')
@@ -93,6 +90,15 @@ export const SystemTab = memo(function SystemTab({
           <GlassButton
             size="sm"
             material="tinted"
+            className="bg-amber-600/90 text-white"
+            icon={<Power className="h-3.5 w-3.5" />}
+            onClick={() => void onStopService()}
+          >
+            停止服务
+          </GlassButton>
+          <GlassButton
+            size="sm"
+            material="tinted"
             className="bg-rose-600/90 text-white"
             icon={<Trash2 className="h-3.5 w-3.5" />}
             onClick={() => void onUninstallService()}
@@ -102,109 +108,109 @@ export const SystemTab = memo(function SystemTab({
         </div>
       </GlassCard>
 
-      {/* Collapsible Setup Wizard & Logs */}
-      <div className="min-h-0 flex-1 overflow-y-auto nb-scroll pr-0.5">
-        <GlassAccordion variant="tiles" className="w-full" collapsible>
-            <GlassAccordionItem value="deploy">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <Rocket className="h-3.5 w-3.5 text-emerald-400" />
-                  一键公网部署向导（Cloudflared / External）
+      {/* Direct Tabbed Panel: Deploy Wizard / Daemon Logs (No Accordion Folding) */}
+      <GlassCard className="flex min-h-0 flex-1 flex-col rounded-2xl p-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+          <div className="flex items-center gap-2">
+            {subView === 'deploy' ? (
+              <Rocket className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <FileText className="h-4 w-4 text-sky-400" />
+            )}
+            <GlassTabs
+              aria-label="System tools"
+              size="sm"
+              value={subView}
+              onValueChange={(v) => setSubView(v as 'deploy' | 'logs')}
+              options={[
+                { value: 'deploy', label: '公网部署向导' },
+                { value: 'logs', label: '守护进程日志' },
+              ]}
+            />
+          </div>
+          {subView === 'deploy' ? (
+            <div className="flex flex-wrap gap-1.5">
+              <GlassButton size="sm" onClick={() => void handleCheck()}>
+                检测环境
+              </GlassButton>
+              <GlassActionButton
+                size="sm"
+                pendingLabel="安装中…"
+                successLabel="安装完成"
+                resetAfter={2500}
+                onAction={onInstallCloudflared}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <Cloud className="h-3.5 w-3.5" /> 安装 cloudflared
                 </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                <div className="space-y-2.5 text-xs">
-                  <div className="flex flex-wrap gap-1.5">
-                    <GlassButton size="sm" onClick={() => void handleCheck()}>
-                      检测本机环境
-                    </GlassButton>
-                    <GlassActionButton
-                      size="sm"
-                      pendingLabel="安装中…"
-                      successLabel="安装完成"
-                      resetAfter={2500}
-                      onAction={onInstallCloudflared}
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <Cloud className="h-3.5 w-3.5" /> 安装 cloudflared
-                      </span>
-                    </GlassActionButton>
-                  </div>
+              </GlassActionButton>
+            </div>
+          ) : (
+            <GlassButton size="sm" onClick={() => void handleLoadLogs()}>
+              刷新最近 120 行
+            </GlassButton>
+          )}
+        </div>
 
-                  <div className="grid grid-cols-1 gap-2">
-                    <select
-                      value={relayMode}
-                      onChange={(e) => setRelayMode(e.target.value as any)}
-                      className="rounded-lg border border-[var(--border-strong)] bg-black/25 px-2.5 py-1.5 text-xs outline-none"
-                    >
-                      <option value="cloudflared_quick">Cloudflare Quick Tunnel（零域名快速体验）</option>
-                      <option value="cloudflared_named">Cloudflare Named Tunnel（固定域名 + Token）</option>
-                      <option value="external">External（自定义公网反代）</option>
-                    </select>
+        <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto pr-1 nb-scroll text-xs">
+          {subView === 'deploy' ? (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-2">
+                <select
+                  value={relayMode}
+                  onChange={(e) => setRelayMode(e.target.value as any)}
+                  className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--foreground)] outline-none"
+                >
+                  <option value="cloudflared_quick">Cloudflare Quick Tunnel（零域名快速体验）</option>
+                  <option value="cloudflared_named">Cloudflare Named Tunnel（固定域名 + Token）</option>
+                  <option value="external">External（自定义公网反代）</option>
+                </select>
 
-                    {relayMode !== 'cloudflared_quick' && (
-                      <input
-                        value={publicURL}
-                        onChange={(e) => setPublicURL(e.target.value)}
-                        placeholder="公网地址，例如 https://mcp.yourdomain.com"
-                        className="rounded-lg border border-[var(--border-strong)] bg-black/20 px-2.5 py-1.5 font-mono text-xs outline-none"
-                      />
-                    )}
-                    {relayMode === 'cloudflared_named' && (
-                      <input
-                        value={tunnelToken}
-                        onChange={(e) => setTunnelToken(e.target.value)}
-                        placeholder="Cloudflare Tunnel Token"
-                        type="password"
-                        className="rounded-lg border border-[var(--border-strong)] bg-black/20 px-2.5 py-1.5 font-mono text-xs outline-none"
-                      />
-                    )}
-                    <div className="flex justify-end">
-                      <GlassActionButton
-                        size="sm"
-                        material="tinted"
-                        className="bg-emerald-600 text-white"
-                        pendingLabel="部署中…"
-                        successLabel="部署已提交"
-                        resetAfter={2500}
-                        onAction={handleDeploy}
-                      >
-                        应用部署配置
-                      </GlassActionButton>
-                    </div>
-                  </div>
-
-                  {checkResult && (
-                    <pre className="max-h-28 overflow-auto rounded-lg bg-black/30 p-2 font-mono text-[10px] nb-scroll">
-                      {checkResult}
-                    </pre>
-                  )}
+                {relayMode !== 'cloudflared_quick' && (
+                  <input
+                    value={publicURL}
+                    onChange={(e) => setPublicURL(e.target.value)}
+                    placeholder="公网地址，例如 https://mcp.yourdomain.com"
+                    className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)] outline-none"
+                  />
+                )}
+                {relayMode === 'cloudflared_named' && (
+                  <input
+                    value={tunnelToken}
+                    onChange={(e) => setTunnelToken(e.target.value)}
+                    placeholder="Cloudflare Tunnel Token"
+                    type="password"
+                    className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 py-1.5 font-mono text-xs text-[var(--foreground)] outline-none"
+                  />
+                )}
+                <div className="flex justify-end">
+                  <GlassActionButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-emerald-600 text-white"
+                    pendingLabel="部署中…"
+                    successLabel="部署已提交"
+                    resetAfter={2500}
+                    onAction={handleDeploy}
+                  >
+                    应用部署配置
+                  </GlassActionButton>
                 </div>
-              </GlassAccordionContent>
-            </GlassAccordionItem>
+              </div>
 
-            <GlassAccordionItem value="logs">
-              <GlassAccordionTrigger>
-                <span className="flex items-center gap-2 text-xs font-medium">
-                  <FileText className="h-3.5 w-3.5 text-sky-400" />
-                  守护进程实时日志（按需拉取）
-                </span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent>
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-end">
-                    <GlassButton size="sm" onClick={() => void handleLoadLogs()}>
-                      刷新最近 120 行
-                    </GlassButton>
-                  </div>
-                  <pre className="max-h-44 overflow-auto rounded-lg bg-black/35 p-2.5 font-mono text-[10px] leading-relaxed nb-scroll whitespace-pre-wrap">
-                    {logs || '点击「刷新最近 120 行」按需拉取服务日志'}
-                  </pre>
-                </div>
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-        </GlassAccordion>
-      </div>
+              {checkResult && (
+                <pre className="max-h-40 overflow-auto rounded-xl border border-[var(--border)] bg-slate-900/10 dark:bg-black/40 p-2.5 font-mono text-[11px] text-[var(--foreground)] nb-scroll">
+                  {checkResult}
+                </pre>
+              )}
+            </div>
+          ) : (
+            <pre className="h-full min-h-40 overflow-auto rounded-xl border border-[var(--border)] bg-slate-900/10 dark:bg-black/40 p-3 font-mono text-[11px] leading-relaxed text-[var(--foreground)] nb-scroll whitespace-pre-wrap">
+              {logs || '点击右上角「刷新最近 120 行」按需拉取服务日志'}
+            </pre>
+          )}
+        </div>
+      </GlassCard>
     </div>
   )
 })

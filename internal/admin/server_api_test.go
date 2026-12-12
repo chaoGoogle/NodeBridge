@@ -3,8 +3,10 @@ package admin
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -158,5 +160,33 @@ func TestDecodeOptionalJSONRejectsOversizedPayload(t *testing.T) {
 	huge := `{"k":"` + strings.Repeat("x", maxOptionalJSONBytes+16) + `"}`
 	if err := decodeOptionalJSON(strings.NewReader(huge), &dst); err == nil {
 		t.Fatal("expected oversized optional JSON payload (>1MB) to be rejected")
+	}
+}
+
+func TestEmbeddedLiquidGlassUIServed(t *testing.T) {
+	_, _, ts := newTestAdminServer(t)
+	resp, err := http.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatalf("GET /: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Liquid Glass") {
+		t.Fatalf("unexpected index.html response: status=%d", resp.StatusCode)
+	}
+	reAsset := regexp.MustCompile(`(assets/[^"']+\.(?:js|css))`)
+	matches := reAsset.FindAllStringSubmatch(string(body), -1)
+	if len(matches) == 0 {
+		t.Fatalf("expected built JS/CSS asset references in index.html")
+	}
+	for _, m := range matches {
+		r, err := http.Get(ts.URL + "/" + m[1])
+		if err != nil {
+			t.Fatalf("GET /%s: %v", m[1], err)
+		}
+		r.Body.Close()
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("asset /%s expected 200, got %d", m[1], r.StatusCode)
+		}
 	}
 }

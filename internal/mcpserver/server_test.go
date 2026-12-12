@@ -191,3 +191,33 @@ func TestHTTPHandlerNormalizesContentTypeAndAccept(t *testing.T) {
 		t.Fatalf("expected 200 OK for MCP initialize, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestHTTPHandlerAcceptsStaleSessionIDAfterRestart(t *testing.T) {
+	srv := NewMCPServer("1.2.3", tools.Deps{})
+	auth := session.NewBearerTokenAuthProvider("secret-local-token")
+	h := NewHTTPHandler(srv, GatewayConfig{
+		AuthProvider: auth,
+		Version:      "1.2.3",
+	})
+
+	// 模拟服务端重启后，云端客户端沿用重启前缓存的旧 Mcp-Session-Id 直接发起 tools/list 请求。
+	// 无状态模式下不应返回 404 session not found，而应透明恢复并正常响应 200 OK。
+	body := `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/mcp", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer secret-local-token")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Mcp-Session-Id", "stale-session-id-from-before-restart")
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusNotFound {
+		t.Fatalf("expected stale Mcp-Session-Id to recover in stateless mode, got 404: %s", rec.Body.String())
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for tools/list with stale session ID, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"tools"`) {
+		t.Fatalf("expected tools/list response payload, got: %s", rec.Body.String())
+	}
+}

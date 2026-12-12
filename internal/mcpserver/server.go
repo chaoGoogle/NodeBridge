@@ -122,11 +122,14 @@ func registerBuiltinPrompts(srv *mcp.Server) {
 func NewHTTPHandler(srv *mcp.Server, cfg GatewayConfig) http.Handler {
 	// 由外层网关统一执行更精确的 Host 白名单防护（同时允许 localhost 回环与受信任的公网隧道域名），
 	// 避免 cloudflared/本地反代转发公网 Host 时被 SDK 默认的 localhost-only 检查误杀。
-	// SessionTimeout 设为 0（不自动清理空闲会话）：单用户个人电脑网关的云端 AI 客户端常在空闲超过 30 分钟后
-	// 继续复用已有 Mcp-Session-Id，若强制 30 分钟超时淘汰会导致客户端后续请求报 404/长时间无响应。
+	// Stateless 设为 true：单用户个人电脑网关的云端 AI 客户端会在长会话中持久缓存 Mcp-Session-Id；
+	// 若使用内存有状态模式，一旦本地 NodeBridge 重启，内存会话表清空，云端继续携带旧 Mcp-Session-Id
+	// 会立刻收到 404 session not found（客户端报错 "MCP session with server terminated" 且无法自动重连）。
+	// 开启无状态模式后，即使服务端重启，旧会话的后续 tools/call 请求仍可直接透明恢复执行。
 	streamHandler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		return srv
 	}, &mcp.StreamableHTTPOptions{
+		Stateless:                  true,
 		DisableLocalhostProtection: true,
 		SessionTimeout:             0,
 	})

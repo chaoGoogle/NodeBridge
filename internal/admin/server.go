@@ -39,6 +39,7 @@ var (
 // ServiceController 抽象本地守护进程与开机自启动服务的受控运维能力（由 main 注入）。
 type ServiceController interface {
 	Status() service.Status
+	Stop() error
 	Restart() error
 	Uninstall(purgeEnv bool) error
 	Shutdown(reason string)
@@ -144,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 
 	// 开机自启动与守护进程受控管理 API（均受本机 admin_token 鉴权保护）
 	mux.HandleFunc("/api/service/status", s.withAuth(s.handleServiceStatus))
+	mux.HandleFunc("/api/service/stop", s.withAuth(s.handleServiceStop))
 	mux.HandleFunc("/api/service/restart", s.withAuth(s.handleServiceRestart))
 	mux.HandleFunc("/api/service/uninstall", s.withAuth(s.handleServiceUninstall))
 	mux.HandleFunc("/api/service/logs", s.withAuth(s.handleServiceLogs))
@@ -811,6 +813,48 @@ func (s *Server) handleServiceStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.svcCtrl.Status())
+}
+
+func (s *Server) handleServiceStop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if s.svcCtrl == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "当前实例未挂载守护进程控制器"})
+		return
+	}
+	if err := s.svcCtrl.Stop(); err != nil {
+		if s.auditLog != nil {
+			_ = s.auditLog.Record(audit.Event{
+				Tool:        "admin.service.stop",
+				Decision:    "SERVICE_STOP_FAILED",
+				Approver:    "admin",
+				Status:      "FAILED",
+				ArgsSummary: audit.RedactSummary(err.Error(), 256),
+			})
+		}
+		writeJSON(w, mapServiceErrorStatus(err), map[string]any{"error": err.Error()})
+		return
+	}
+	st := s.svcCtrl.Status()
+	if s.auditLog != nil {
+		_ = s.auditLog.Record(audit.Event{
+			Tool:        "admin.service.stop",
+			Decision:    "SERVICE_STOPPING",
+			Approver:    "admin",
+			Status:      "SUCCEEDED",
+			ArgsSummary: audit.RedactSummary(fmt.Sprintf("service=%s scope=%s backend=%s", st.ServiceName, st.Scope, st.Backend), 256),
+		})
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"status":  "stopping",
+		"message": "已下发停止服务指令（保留开机自启配置），守护进程将在短暂延迟后安全退出。",
+		"service": st,
+	})
+	if f, ok := w.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 func (s *Server) handleServiceRestart(w http.ResponseWriter, r *http.Request) {

@@ -612,11 +612,13 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 		Addr:              cfg.Server.MCPListen,
 		Handler:           mcpHandler,
 		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 	adminHTTP := &http.Server{
 		Addr:              cfg.Server.AdminListen,
 		Handler:           adminSrv.Handler(),
 		ReadHeaderTimeout: 15 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	if err := relayConn.Start(ctx, mcpHandler); err != nil {
@@ -733,6 +735,40 @@ func (d *daemonServiceController) endControlOp() {
 	d.opMu.Lock()
 	d.inFlight = false
 	d.opMu.Unlock()
+}
+
+func (d *daemonServiceController) Stop() error {
+	if err := d.beginControlOp(); err != nil {
+		return err
+	}
+	st := d.freshStatus()
+	if !st.Installed {
+		go func() {
+			time.Sleep(250 * time.Millisecond)
+			d.Shutdown("用户在控制台停止守护进程")
+		}()
+		return nil
+	}
+	if st.Scope == service.ScopeSystem && !service.IsAdmin() {
+		d.endControlOp()
+		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接停止系统级服务；请使用管理员终端执行 `nodebridge service stop`", admin.ErrServiceForbidden)
+	}
+	if strings.TrimSpace(d.exePath) == "" {
+		d.endControlOp()
+		return errors.New("无法解析当前可执行文件路径，无法执行脱离停止")
+	}
+	args := []string{
+		"service", "stop",
+		"--config", d.cfgPath,
+		"--scope", string(st.Scope),
+		"--name", st.ServiceName,
+		"--delay-ms", "400",
+	}
+	if err := service.LaunchDetachedCommand(d.exePath, args...); err != nil {
+		d.endControlOp()
+		return err
+	}
+	return nil
 }
 
 func (d *daemonServiceController) Restart() error {

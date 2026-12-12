@@ -3,6 +3,7 @@
 package service
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -655,7 +656,9 @@ func queryWindowsTask(name string) (Status, bool) {
 		`$t = Get-ScheduledTask -TaskName '%s' -ErrorAction SilentlyContinue; if ($t) { @{State=$t.State.ToString(); Enabled=[bool]$t.Settings.Enabled} | ConvertTo-Json -Compress }`,
 		strings.ReplaceAll(taskName, "'", "''"),
 	)
-	psCmd := hiddenExecCommand("powershell", "-NoProfile", "-NonInteractive", "-Command", psScript)
+	psCtx, psCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer psCancel()
+	psCmd := hiddenExecCommandContext(psCtx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psScript)
 	if psOut, psErr := psCmd.Output(); psErr == nil {
 		trimmed := strings.TrimSpace(string(psOut))
 		if trimmed != "" {
@@ -711,8 +714,19 @@ func hiddenExecCommand(name string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+func hiddenExecCommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		CreationFlags: winCreateNoWindow,
+		HideWindow:    true,
+	}
+	return cmd
+}
+
 func runSchtasks(args ...string) error {
-	cmd := hiddenExecCommand("schtasks", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := hiddenExecCommandContext(ctx, "schtasks", args...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))

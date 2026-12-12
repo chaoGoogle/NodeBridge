@@ -665,6 +665,7 @@ function renderAll() {
           </div>
           <div class="controls">
             <button class="btn-warn" ${serviceOpBusy ? 'disabled' : ''} onclick="restartService()">重启服务</button>
+            <button class="btn-danger" ${serviceOpBusy ? 'disabled' : ''} onclick="stopService()">停止服务</button>
             <button class="btn-danger" ${serviceOpBusy ? 'disabled' : ''} onclick="uninstallService()">取消开机自启并停止守护</button>
           </div>
         </div>
@@ -929,6 +930,20 @@ async function disconnectRelay() {
     await api('/api/relay/disconnect', { method: 'POST', body: JSON.stringify({ reason: '用户在控制台一键断开隧道' }) });
     refreshState();
   } catch (e) {
+    alert(e.message);
+  }
+}
+async function stopService() {
+  if (serviceOpBusy) return;
+  if (!confirm('确认停止 NodeBridge 守护进程？\n（保留开机自启配置，停止后控制台与远程隧道将断开，下次可双击 start-ui.bat 重新启动）')) return;
+  serviceOpBusy = true;
+  renderAll();
+  try {
+    const res = await api('/api/service/stop', { method: 'POST' });
+    alert(res.message || '已下发停止服务指令。');
+  } catch (e) {
+    serviceOpBusy = false;
+    renderAll();
     alert(e.message);
   }
 }

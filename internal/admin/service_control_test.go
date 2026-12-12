@@ -23,8 +23,10 @@ import (
 type fakeServiceController struct {
 	mu           sync.Mutex
 	status       service.Status
+	stopErr      error
 	restartErr   error
 	uninstallErr error
+	stopped      int
 	restarted    int
 	uninstalled  int
 	purgeEnv     bool
@@ -35,6 +37,16 @@ func (f *fakeServiceController) Status() service.Status {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.status
+}
+
+func (f *fakeServiceController) Stop() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stopErr != nil {
+		return f.stopErr
+	}
+	f.stopped++
+	return nil
 }
 
 func (f *fakeServiceController) Restart() error {
@@ -123,7 +135,17 @@ func TestServiceControlEndpoints(t *testing.T) {
 		t.Fatalf("/api/state 应返回 autostart 字段")
 	}
 
-	// 2. /api/service/restart 成功返回 202
+	// 2. /api/service/stop 成功返回 202
+	resp = doReq(http.MethodPost, "/api/service/stop", "")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("期望停止返回 202，实际 %d", resp.StatusCode)
+	}
+	if fakeCtrl.stopped != 1 {
+		t.Fatalf("期望调用 Stop 1 次，实际 %d", fakeCtrl.stopped)
+	}
+
+	// 2b. /api/service/restart 成功返回 202
 	resp = doReq(http.MethodPost, "/api/service/restart", "")
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {

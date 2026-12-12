@@ -495,7 +495,7 @@ func (m *Manager) saveDisabledLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(m.dataDir, "plugins.json"), raw, 0o600)
+	return writeAtomicFile(filepath.Join(m.dataDir, "plugins.json"), raw, 0o600)
 }
 
 type externalManifestPlugin struct {
@@ -521,4 +521,42 @@ func (e *externalManifestPlugin) Register(srv *mcp.Server, guard GuardFunc) erro
 		return nil
 	}
 	return e.regFn(srv, e.manifest, guard)
+}
+
+func writeAtomicFile(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		if wErr := os.WriteFile(target, data, perm); wErr != nil {
+			return wErr
+		}
+		return nil
+	}
+	cleanup = false
+	return nil
 }

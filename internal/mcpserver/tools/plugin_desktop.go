@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -65,7 +66,11 @@ func registerDesktopTools(srv *mcp.Server, d Deps) {
 			return nil, nil, err
 		}
 		if len(text) > 32*1024 {
-			text = text[:32*1024] + "\n...(已截断)"
+			cut := 32 * 1024
+			for cut > 0 && !utf8.RuneStart(text[cut]) {
+				cut--
+			}
+			text = text[:cut] + "\n...(已截断)"
 		}
 		return nil, &DesktopClipboardReadOutput{
 			Source:  "ext_desktop",
@@ -115,13 +120,16 @@ func registerDesktopTools(srv *mcp.Server, d Deps) {
 			Reason:         ev.Reason,
 		}, execFn, makeProgressNotifier(callReq, "正在等待写入剪贴板审批..."))
 		if err != nil {
+			recordAudit(ctx, d.Audit, "desktop.clipboard_write", "", string(ev.RiskLevel), map[string]any{"len": len(in.Content)}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, err)
 			return nil, nil, err
 		}
 		if outcome.Pending {
-			_, msg := pendingResponse(outcome)
+			status, msg := pendingResponse(outcome)
+			recordAudit(ctx, d.Audit, "desktop.clipboard_write", "", string(ev.RiskLevel), map[string]any{"len": len(in.Content)}, status, outcome.Decision.Approver, start, nil)
 			return nil, &DesktopActionOutput{Source: "ext_desktop", Pending: true, ApprovalID: outcome.ApprovalID, Message: msg}, nil
 		}
 		out, _ := outcome.Result.(*DesktopActionOutput)
+		recordAudit(ctx, d.Audit, "desktop.clipboard_write", "", string(ev.RiskLevel), map[string]any{"len": len(in.Content)}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, out, nil
 	})
 
@@ -202,13 +210,16 @@ func registerDesktopTools(srv *mcp.Server, d Deps) {
 			Reason:        ev.Reason,
 		}, execFn, makeProgressNotifier(callReq, "正在等待桌面截屏审批..."))
 		if err != nil {
+			recordAudit(ctx, d.Audit, "desktop.screenshot", "", string(ev.RiskLevel), in, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, err)
 			return nil, nil, err
 		}
 		if outcome.Pending {
-			_, msg := pendingResponse(outcome)
+			status, msg := pendingResponse(outcome)
+			recordAudit(ctx, d.Audit, "desktop.screenshot", "", string(ev.RiskLevel), in, status, outcome.Decision.Approver, start, nil)
 			return nil, &DesktopActionOutput{Source: "ext_desktop", Pending: true, ApprovalID: outcome.ApprovalID, Message: msg}, nil
 		}
 		out, _ := outcome.Result.(*DesktopActionOutput)
+		recordAudit(ctx, d.Audit, "desktop.screenshot", "", string(ev.RiskLevel), in, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, out, nil
 	})
 }
@@ -216,17 +227,21 @@ func registerDesktopTools(srv *mcp.Server, d Deps) {
 func readOSClipboard(ctx context.Context) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		out, err := exec.CommandContext(runCtx, "powershell.exe", "-NoProfile", "-Command", "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Clipboard -Raw").Output()
-		return string(out), err
+		cmd = exec.CommandContext(runCtx, "powershell.exe", "-NoProfile", "-Command", "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-Clipboard -Raw")
 	case "darwin":
-		out, err := exec.CommandContext(runCtx, "pbpaste").Output()
-		return string(out), err
+		cmd = exec.CommandContext(runCtx, "pbpaste")
 	default:
-		out, err := exec.CommandContext(runCtx, "xclip", "-o", "-selection", "clipboard").Output()
-		return string(out), err
+		cmd = exec.CommandContext(runCtx, "xclip", "-o", "-selection", "clipboard")
 	}
+	stdout := &limitedBuffer{max: 64 * 1024}
+	cmd.Stdout = stdout
+	if err := cmd.Run(); err != nil {
+		return "", err
+	}
+	return stdout.String(), nil
 }
 
 func writeOSClipboard(ctx context.Context, text string) error {

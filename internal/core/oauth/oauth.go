@@ -656,17 +656,7 @@ func (s *Server) saveStateLocked() error {
 	if err != nil {
 		return err
 	}
-	tmpPath := s.statePath + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpPath, s.statePath); err != nil {
-		if wErr := os.WriteFile(s.statePath, data, 0o600); wErr != nil {
-			return wErr
-		}
-		_ = os.Remove(tmpPath)
-	}
-	return nil
+	return writeAtomicFile(s.statePath, data, 0o600)
 }
 
 func (s *Server) broadcastLocked(ev Event) {
@@ -788,4 +778,42 @@ func cleanStringSlice(in []string) []string {
 		}
 	}
 	return out
+}
+
+func writeAtomicFile(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		if wErr := os.WriteFile(target, data, perm); wErr != nil {
+			return wErr
+		}
+		return nil
+	}
+	cleanup = false
+	return nil
 }

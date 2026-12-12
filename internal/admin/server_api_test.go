@@ -149,3 +149,14 @@ func TestAdminStateKillSwitchAndGrantsAPI(t *testing.T) {
 		t.Fatalf("relay disconnect expected 200, got %d", resp.StatusCode)
 	}
 }
+
+func TestDecodeOptionalJSONRejectsOversizedPayload(t *testing.T) {
+	var dst map[string]any
+	if err := decodeOptionalJSON(strings.NewReader(""), &dst); err != nil {
+		t.Fatalf("empty body should succeed: %v", err)
+	}
+	huge := `{"k":"` + strings.Repeat("x", maxOptionalJSONBytes+16) + `"}`
+	if err := decodeOptionalJSON(strings.NewReader(huge), &dst); err == nil {
+		t.Fatal("expected oversized optional JSON payload (>1MB) to be rejected")
+	}
+}

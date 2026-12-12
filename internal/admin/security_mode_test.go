@@ -37,6 +37,7 @@ func TestHandleSecurityModeValidationConcurrencyAndRollback(t *testing.T) {
 	broker := approval.NewBroker(0, 30, nil)
 	taskMgr, _ := task.NewManager(nil, task.Options{})
 	auditLog, _ := audit.NewLogger(dataDir, 5, 2)
+	t.Cleanup(func() { _ = auditLog.Close() })
 
 	srv := NewServer("test-admin-token", "127.0.0.1:0", broker, taskMgr, auditLog, fsMgr, capability.Detect(), relay.DisabledConnector{})
 	srv.AttachSecurityControl(policyEng, dataDir, store.SecurityMode{})

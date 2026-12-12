@@ -20,6 +20,7 @@ func TestAuditLoggerRecordAndRotate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewLogger 失败: %v", err)
 	}
+	t.Cleanup(func() { _ = logger.Close() })
 	// 缩小轮转阈值以快速测试轮转
 	logger.maxSize = 200
 

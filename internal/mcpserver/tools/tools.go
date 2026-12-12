@@ -21,10 +21,10 @@ import (
 	"nodebridge/internal/core/session"
 	"nodebridge/internal/core/task"
 	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/plugin"
 	"nodebridge/internal/platform/capability"
 	"nodebridge/internal/platform/filesystem"
 	"nodebridge/internal/platform/git"
+	"nodebridge/internal/plugin"
 )
 
 const (
@@ -34,15 +34,15 @@ const (
 
 // Deps 汇总工具层运行所需的全部本地能力与安全治理组件。
 type Deps struct {
-	FS     *filesystem.Manager
-	Git    *git.Adapter // 若宿主机未安装 Git 可为 nil，工具将返回清晰能力缺失提示
-	Tasks  *task.Manager
-	Policy *policy.Engine
-	Broker *approval.Broker
+	FS       *filesystem.Manager
+	Git      *git.Adapter // 若宿主机未安装 Git 可为 nil，工具将返回清晰能力缺失提示
+	Tasks    *task.Manager
+	Policy   *policy.Engine
+	Broker   *approval.Broker
 	Audit    *audit.Logger
 	Cap      *capability.Info // 可选：Daemon 启动时探测并缓存的宿主机能力（为空时按需惰性探测）
-	Workflow *workflow.Store // 可选：持久化结构化执行计划（Plan）与工作区记忆（Memory）
-	Plugins  *plugin.Manager // 可选：模块化插件管理器（一切皆插件 + 故障隔离）
+	Workflow *workflow.Store  // 可选：持久化结构化执行计划（Plan）与工作区记忆（Memory）
+	Plugins  *plugin.Manager  // 可选：模块化插件管理器（一切皆插件 + 故障隔离）
 }
 
 // --- 工具输入/输出 Schema 定义 ---

@@ -79,6 +79,7 @@ func TestServiceControlEndpoints(t *testing.T) {
 	broker := approval.NewBroker(0, 30, nil)
 	taskMgr, _ := task.NewManager(nil, task.Options{})
 	auditLog, _ := audit.NewLogger(dataDir, 5, 2)
+	t.Cleanup(func() { _ = auditLog.Close() })
 
 	fakeCtrl := &fakeServiceController{
 		status: service.Status{

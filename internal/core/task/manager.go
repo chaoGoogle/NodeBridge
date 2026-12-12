@@ -75,8 +75,8 @@ type PollResult struct {
 }
 
 var (
-	rePEMBegin   = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----`)
-	rePEMEnd     = regexp.MustCompile(`(?i)-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----`)
+	rePEMBegin      = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----`)
+	rePEMEnd        = regexp.MustCompile(`(?i)-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----`)
 	rePuTTYBegin    = regexp.MustCompile(`PuTTY-User-Key-File-\d+:`)
 	rePuTTYEnd      = regexp.MustCompile(`^Private-MAC:\s*[0-9a-fA-F]+`)
 	reBase64Line    = regexp.MustCompile(`^[A-Za-z0-9+/=_,:.\s\-]+$`)
@@ -129,14 +129,24 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	before := b.written
 	b.pending = append(b.pending, p...)
+	consumed := 0
 	for {
-		idx := bytes.IndexByte(b.pending, '\n')
+		idx := bytes.IndexByte(b.pending[consumed:], '\n')
 		if idx < 0 {
 			break
 		}
-		line := string(b.pending[:idx+1])
-		b.pending = b.pending[idx+1:]
+		line := string(b.pending[consumed : consumed+idx+1])
+		consumed += idx + 1
 		b.processLineLocked(line)
+	}
+	if consumed > 0 {
+		rem := len(b.pending) - consumed
+		if rem == 0 {
+			b.pending = b.pending[:0]
+		} else {
+			copy(b.pending, b.pending[consumed:])
+			b.pending = b.pending[:rem]
+		}
 	}
 	// 防止超长无换行输出撑爆 pending 内存（保留末尾 64 字节跨分片敏感前缀检测窗口）
 	const maxPendingLine = 16 * 1024
@@ -148,7 +158,9 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		}
 		if cut > 0 {
 			chunk := string(b.pending[:cut])
-			b.pending = b.pending[cut:]
+			rem := len(b.pending) - cut
+			copy(b.pending, b.pending[cut:])
+			b.pending = b.pending[:rem]
 			b.processLineLocked(chunk)
 		}
 	}
@@ -217,8 +229,8 @@ func (b *cappedBuffer) processLineLocked(line string) {
 		}
 	}
 
-	// 3. 检测新进入私钥块
-	if rePEMBegin.MatchString(line) {
+	// 3. 检测新进入私钥块（先做零分配子串预检，避免每行进入正则引擎）
+	if strings.Contains(line, "-----") && rePEMBegin.MatchString(line) {
 		if rePEMEnd.MatchString(line) {
 			b.appendSanitizedLocked(audit.RedactPrivateSecrets(line))
 			return
@@ -237,19 +249,21 @@ func (b *cappedBuffer) processLineLocked(line string) {
 		b.appendSanitizedLocked(prefix + "[REDACTED_PRIVATE_KEY]" + suffix)
 		return
 	}
-	if loc := rePuTTYBegin.FindStringIndex(line); loc != nil {
-		b.inPuTTYKeyBlock = true
-		b.keyBlockLineCount = 0
-		prefix := ""
-		if loc[0] > 0 {
-			prefix = audit.RedactHighConfidenceTokens(line[:loc[0]])
+	if strings.Contains(line, "PuTTY-") {
+		if loc := rePuTTYBegin.FindStringIndex(line); loc != nil {
+			b.inPuTTYKeyBlock = true
+			b.keyBlockLineCount = 0
+			prefix := ""
+			if loc[0] > 0 {
+				prefix = audit.RedactHighConfidenceTokens(line[:loc[0]])
+			}
+			suffix := ""
+			if strings.HasSuffix(line, "\n") {
+				suffix = "\n"
+			}
+			b.appendSanitizedLocked(prefix + "[REDACTED_PRIVATE_KEY]" + suffix)
+			return
 		}
-		suffix := ""
-		if strings.HasSuffix(line, "\n") {
-			suffix = "\n"
-		}
-		b.appendSanitizedLocked(prefix + "[REDACTED_PRIVATE_KEY]" + suffix)
-		return
 	}
 
 	// 4. 普通行：仅做高置信度 Token 脱敏后追加
@@ -520,6 +534,7 @@ func (m *Manager) Start(req StartRequest) (store.TaskRecord, error) {
 	m.mu.Lock()
 	m.tasks[id] = mt
 	m.order = append(m.order, id)
+	m.evictOldTerminalLocked(200)
 	m.mu.Unlock()
 
 	_ = m.persist()
@@ -868,10 +883,35 @@ func (m *Manager) persist() error {
 	return m.store.SaveAll(records)
 }
 
+// evictOldTerminalLocked 在已结束任务超过上限时淘汰最旧的终态任务，防止长期运行内存无限增长。
+func (m *Manager) evictOldTerminalLocked(maxRetained int) {
+	if len(m.order) <= maxRetained {
+		return
+	}
+	kept := make([]string, 0, len(m.order))
+	toDrop := len(m.order) - maxRetained
+	for _, id := range m.order {
+		if toDrop > 0 {
+			if mt, ok := m.tasks[id]; ok {
+				mt.mu.Lock()
+				terminal := Status(mt.record.Status).IsTerminal()
+				mt.mu.Unlock()
+				if terminal {
+					delete(m.tasks, id)
+					toDrop--
+					continue
+				}
+			}
+		}
+		kept = append(kept, id)
+	}
+	m.order = kept
+}
+
 func newTaskID() string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	return "tsk_" + strings.ToLower(hex.EncodeToString(b))
+	return "tsk_" + hex.EncodeToString(b)
 }
 
 // WaitForTerminal 辅助方法：等待任务到达终态或超时（主要用于测试与 CLI）。

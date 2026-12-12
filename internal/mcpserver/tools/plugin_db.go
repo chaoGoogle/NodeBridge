@@ -54,6 +54,9 @@ func validateReadOnlySQL(sqlText string) (string, error) {
 	if reMutatingSQLWord.MatchString(s) {
 		return "", errors.New("安全限制：检测到写操作或危险 SQL 关键字，已拒绝执行")
 	}
+	if strings.HasPrefix(strings.ToUpper(s), "PRAGMA") && strings.Contains(s, "=") {
+		return "", errors.New("安全限制：db.query 禁止修改 PRAGMA 配置")
+	}
 	return s, nil
 }
 
@@ -109,43 +112,81 @@ func querySQLiteReadOnly(ctx context.Context, dbPath, sqlText string, maxRows in
 	}
 	pyScript := `
 import json, os, sqlite3, sys
+from pathlib import Path
 db_path = os.environ["NB_DB_PATH"]
 sql_text = os.environ["NB_DB_SQL"]
 max_rows = int(os.environ["NB_DB_MAX_ROWS"])
-uri = "file:" + db_path.replace("\\", "/") + "?mode=ro"
+uri = Path(db_path).resolve().as_uri() + "?mode=ro"
 conn = sqlite3.connect(uri, uri=True, timeout=5)
-conn.row_factory = sqlite3.Row
-cur = conn.execute(sql_text)
-rows = cur.fetchmany(max_rows + 1)
-trunc = len(rows) > max_rows
-rows = rows[:max_rows]
-out = [dict(r) for r in rows]
-print(json.dumps({"rows": out, "truncated": trunc}, default=str, ensure_ascii=False))
+try:
+    conn.execute("PRAGMA query_only = ON")
+    conn.row_factory = sqlite3.Row
+    cur = conn.execute(sql_text)
+    rows = cur.fetchmany(max_rows + 1)
+    trunc = len(rows) > max_rows
+    rows = rows[:max_rows]
+    out = [dict(r) for r in rows]
+    print(json.dumps({"rows": out, "truncated": trunc}, default=str, ensure_ascii=False))
+finally:
+    conn.close()
 `
 	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	var stdout, stderr bytes.Buffer
+	stdout := &limitedBuffer{max: 2 * 1024 * 1024}
+	stderr := &limitedBuffer{max: 64 * 1024}
 	cmd := exec.CommandContext(runCtx, pyBin, "-c", pyScript)
 	cmd.Env = append(os.Environ(),
 		"NB_DB_PATH="+dbPath,
 		"NB_DB_SQL="+sqlText,
 		fmt.Sprintf("NB_DB_MAX_ROWS=%d", maxRows),
 	)
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		return nil, false, fmt.Errorf("SQLite 只读查询失败: %w (%s)", err, strings.TrimSpace(stderr.String()))
+	}
+	if stdout.overflow {
+		return nil, false, errors.New("SQLite 查询结果超过 2MB 上限，请缩小查询范围或减少 max_rows")
 	}
 	var parsed struct {
 		Rows      []map[string]any `json:"rows"`
 		Truncated bool             `json:"truncated"`
 	}
-	safeRaw := audit.RedactPrivateSecrets(stdout.String())
-	if err := json.Unmarshal([]byte(safeRaw), &parsed); err != nil {
+	if err := json.Unmarshal(stdout.Bytes(), &parsed); err != nil {
 		return nil, false, fmt.Errorf("解析查询结果失败: %w", err)
 	}
 	if parsed.Rows == nil {
 		parsed.Rows = []map[string]any{}
 	}
+	for _, row := range parsed.Rows {
+		for k, v := range row {
+			if s, ok := v.(string); ok {
+				row[k] = audit.RedactPrivateSecrets(s)
+			}
+		}
+	}
 	return parsed.Rows, parsed.Truncated, nil
 }
+
+type limitedBuffer struct {
+	buf      bytes.Buffer
+	max      int
+	overflow bool
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	rem := l.max - l.buf.Len()
+	if rem <= 0 {
+		l.overflow = true
+		return len(p), nil
+	}
+	if len(p) > rem {
+		l.overflow = true
+		_, _ = l.buf.Write(p[:rem])
+		return len(p), nil
+	}
+	return l.buf.Write(p)
+}
+
+func (l *limitedBuffer) Bytes() []byte  { return l.buf.Bytes() }
+func (l *limitedBuffer) String() string { return l.buf.String() }

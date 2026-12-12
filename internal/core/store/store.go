@@ -15,6 +15,8 @@ import (
 	"time"
 )
 
+var deviceIdentityMu sync.Mutex
+
 // DeviceIdentity 描述持久化在本地的独立设备身份信息。
 type DeviceIdentity struct {
 	DeviceID  string    `json:"device_id"`
@@ -24,6 +26,9 @@ type DeviceIdentity struct {
 
 // LoadOrCreateDeviceIdentity 读取或首次生成高熵持久化设备 ID（落盘 0600 权限）。
 func LoadOrCreateDeviceIdentity(dataDir, preferredID string) (DeviceIdentity, error) {
+	deviceIdentityMu.Lock()
+	defer deviceIdentityMu.Unlock()
+
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return DeviceIdentity{}, fmt.Errorf("创建数据目录失败: %w", err)
 	}
@@ -48,7 +53,7 @@ func LoadOrCreateDeviceIdentity(dataDir, preferredID string) (DeviceIdentity, er
 		if _, err := rand.Read(buf); err != nil {
 			return DeviceIdentity{}, fmt.Errorf("生成设备 ID 失败: %w", err)
 		}
-		devID = "dev_" + strings.ToLower(hex.EncodeToString(buf))
+		devID = "dev_" + hex.EncodeToString(buf)
 	}
 	ident := DeviceIdentity{
 		DeviceID:  devID,
@@ -66,16 +71,43 @@ func writeAtomicJSON(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmpPath := path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+	tmpFile, err := os.CreateTemp(dir, base+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmpFile.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
 		return err
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
+		// Windows 上目标文件已存在时 Rename 可能受并发读取影响，做一次回退覆盖
 		if wErr := os.WriteFile(path, data, 0o600); wErr != nil {
 			return wErr
 		}
-		_ = os.Remove(tmpPath)
+		return nil
 	}
+	cleanupTmp = false
 	return nil
 }
 
@@ -143,25 +175,13 @@ func (s *JSONFileTaskStore) LoadAll() ([]TaskRecord, error) {
 	return records, nil
 }
 
-// SaveAll 将全部任务记录以“写临时文件 + 重命名”的方式原子写入磁盘。
+// SaveAll 将全部任务记录以“写临时文件 + 刷盘 + 重命名”的方式原子写入磁盘。
 func (s *JSONFileTaskStore) SaveAll(records []TaskRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	data, err := json.MarshalIndent(records, "", "  ")
-	if err != nil {
-		return fmt.Errorf("序列化任务快照失败: %w", err)
-	}
-	tmpPath := s.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
-		return fmt.Errorf("写入任务临时快照失败: %w", err)
-	}
-	if err := os.Rename(tmpPath, s.path); err != nil {
-		// Windows 上目标文件已存在时 Rename 可能受并发读取影响，做一次回退覆盖
-		if wErr := os.WriteFile(s.path, data, 0o600); wErr != nil {
-			return fmt.Errorf("提交任务快照失败: %w", err)
-		}
-		_ = os.Remove(tmpPath)
+	if err := writeAtomicJSON(s.path, records); err != nil {
+		return fmt.Errorf("保存任务快照失败: %w", err)
 	}
 	return nil
 }

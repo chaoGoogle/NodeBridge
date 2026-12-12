@@ -34,9 +34,9 @@ const (
 type Evaluation struct {
 	RiskLevel               RiskLevel `json:"risk_level"`
 	Action                  Action    `json:"action"`
-	AllowBatchTTL           bool      `json:"allow_batch_ttl"`                          // 是否允许享受工作区限时批量授权（仅 L1 为 true）
-	RequireExplicitApproval bool      `json:"require_explicit_approval,omitempty"`      // 强制每次人工审批，即使开启「全部权限模式」也不可跳过
-	BypassedByFullPerms     bool      `json:"bypassed_by_full_perms,omitempty"`         // 本次放行是否由「全部权限模式」触发（供审计精确记录）
+	AllowBatchTTL           bool      `json:"allow_batch_ttl"`                     // 是否允许享受工作区限时批量授权（仅 L1 为 true）
+	RequireExplicitApproval bool      `json:"require_explicit_approval,omitempty"` // 强制每次人工审批，即使开启「全部权限模式」也不可跳过
+	BypassedByFullPerms     bool      `json:"bypassed_by_full_perms,omitempty"`    // 本次放行是否由「全部权限模式」触发（供审计精确记录）
 	Reason                  string    `json:"reason"`
 }
 
@@ -50,33 +50,31 @@ type Engine struct {
 	fullPermissions atomic.Bool
 }
 
-var dangerousPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh|dash|pwsh|powershell)`),
-	regexp.MustCompile(`(?i)\b(iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(iex|invoke-expression)`),
-	regexp.MustCompile(`(?i)\b(powershell|pwsh)\b[^\n]*\s-(e|ec|enc|encodedcommand)\b`),
-	regexp.MustCompile(`(?i)\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(/|~|\$home|\*)\b`),
-	regexp.MustCompile(`(?i)\bremove-item\b[^\n]*-recurse[^\n]*-force[^\n]*([a-z]:\\|/)`),
-}
+var combinedDangerousPattern = regexp.MustCompile(strings.Join([]string{
+	`(?i)\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh|dash|pwsh|powershell)`,
+	`(?i)\b(iwr|invoke-webrequest|irm|invoke-restmethod)\b[^|]*\|\s*(iex|invoke-expression)`,
+	`(?i)\b(powershell|pwsh)\b[^\n]*\s-(e|ec|enc|encodedcommand)\b`,
+	`(?i)\brm\s+-[a-z]*r[a-z]*f[a-z]*\s+(/|~|\$home|\*)\b`,
+	`(?i)\bremove-item\b[^\n]*-recurse[^\n]*-force[^\n]*([a-z]:\\|/)`,
+}, "|"))
 
 var encodedShellPattern = regexp.MustCompile(`(?is)\b(powershell|pwsh)\b.*?\s[-/]e(?:c|n(?:c(?:o(?:d(?:e(?:d(?:c(?:o(?:m(?:m(?:a(?:n(?:d)?)?)?)?)?)?)?)?)?)?)?)?)?\b`)
 
 // secretAccessPatterns 定义不可被「全部权限模式」绕过的密钥目录与私钥/凭证访问硬红线。
 // 注意：结尾边界包含括号/花括号/反引号等 Shell 语法符，且对易冲突后缀（如 .key）做更精确的路径/文件名限定以减少对 jq '.key'、go test -run 等正常命令的误杀。
-var secretAccessPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])\.ssh(?:$|[\\/\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])\.gnupg(?:$|[\\/\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])\.aws(?:$|[\\/\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])\.kube(?:$|[\\/\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])\.docker[\\/]config\.json(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])\.env(?:\.[a-z0-9_.-]+)?(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])(?:\.npmrc|\.pypirc|\.git-credentials|\.netrc|_netrc|credentials\.json)(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])(id_rsa|id_ed25519|id_ecdsa|id_dsa)(?:\.[a-z0-9_-]+)?(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])authorized_keys(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])[a-z0-9._\\/-]+\.(?:pem|ppk|p12|pfx|jks|keystore|kdbx)(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])(?:[a-z0-9._-]+[\\/])*[a-z0-9._-]+\.key(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])nodebridge\.yaml(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-	regexp.MustCompile(`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])service\.env(?:$|[\s"';,&|<>)\]\}` + "`" + `])`),
-}
+var combinedSecretAccessPattern = regexp.MustCompile(
+	`(?i)(?:^|[\s"'=:\\/;,&|<>~%(\[\{` + "`" + `])(?:` +
+		`(?:\.ssh|\.gnupg|\.aws|\.kube)(?:$|[\\/\s"';,&|<>\)\]\}` + "`" + `])|` +
+		`(?:\.docker[\\/]config\.json|` +
+		`\.env(?:\.[a-z0-9_.-]+)?|` +
+		`\.npmrc|\.pypirc|\.git-credentials|\.netrc|_netrc|credentials\.json|` +
+		`(?:id_rsa|id_ed25519|id_ecdsa|id_dsa)(?:\.[a-z0-9_-]+)?|` +
+		`authorized_keys|` +
+		`[a-z0-9._\\/-]+\.(?:pem|ppk|p12|pfx|jks|keystore|kdbx)|` +
+		`(?:[a-z0-9._-]+[\\/])*[a-z0-9._-]+\.key|` +
+		`nodebridge\.yaml|service\.env)(?:$|[\s"';,&|<>\)\]\}` + "`" + `])` +
+		`)`,
+)
 
 // NewEngine 根据安全配置构建策略引擎。
 func NewEngine(sec config.SecurityConfig) *Engine {
@@ -233,12 +231,7 @@ func (e *Engine) EvaluateCommand(executable string, args []string, useShell bool
 // matchesSecretAccess 精确检查命令是否访问敏感密钥/凭证路径，同时在参数数组模式下避免误杀 git commit 消息或 go test 过滤正则。
 func matchesSecretAccess(executable string, args []string, useShell bool, fullLine string) bool {
 	if useShell {
-		for _, re := range secretAccessPatterns {
-			if re.MatchString(fullLine) {
-				return true
-			}
-		}
-		return false
+		return combinedSecretAccessPattern.MatchString(fullLine)
 	}
 
 	execName := normalizeExecName(executable)
@@ -247,18 +240,11 @@ func matchesSecretAccess(executable string, args []string, useShell bool, fullLi
 		if isNonFileTextArg(execName, args, i) {
 			continue
 		}
-		for _, re := range secretAccessPatterns {
-			if re.MatchString(arg) {
-				return true
-			}
-		}
-	}
-	for _, re := range secretAccessPatterns {
-		if re.MatchString(executable) {
+		if combinedSecretAccessPattern.MatchString(arg) {
 			return true
 		}
 	}
-	return false
+	return combinedSecretAccessPattern.MatchString(executable)
 }
 
 func isNonFileTextArg(execName string, args []string, idx int) bool {
@@ -292,13 +278,11 @@ func isNonFileTextArg(execName string, args []string, idx int) bool {
 func (e *Engine) evaluateCommandBase(executable string, args []string, useShell bool, fullLine string) Evaluation {
 
 	// 1. 检测下载并执行脚本、编码提权、根目录递归强制删除等高危模式
-	for _, re := range dangerousPatterns {
-		if re.MatchString(fullLine) {
-			return Evaluation{
-				RiskLevel: RiskL3,
-				Action:    ActionDeny,
-				Reason:    "命中高危命令安全规则（禁止下载执行脚本、编码命令或破坏性删除）",
-			}
+	if combinedDangerousPattern.MatchString(fullLine) {
+		return Evaluation{
+			RiskLevel: RiskL3,
+			Action:    ActionDeny,
+			Reason:    "命中高危命令安全规则（禁止下载执行脚本、编码命令或破坏性删除）",
 		}
 	}
 

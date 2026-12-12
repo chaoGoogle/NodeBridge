@@ -17,8 +17,8 @@ import (
 	"nodebridge/internal/config"
 	"nodebridge/internal/core/audit"
 	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/plugin"
 	"nodebridge/internal/platform/service"
+	"nodebridge/internal/plugin"
 )
 
 // AttachSetupControl 注入当前配置文件路径与配置对象，供控制台图形化完成环境检测、目录选择、工作区管理和一键部署。

@@ -45,7 +45,12 @@ type Manager struct {
 	fullPermissions bool
 
 	lockMu sync.Mutex
-	locks  map[string]*sync.Mutex
+	locks  map[string]*pathLock
+}
+
+type pathLock struct {
+	mu   sync.Mutex
+	refs int
 }
 
 // NewManager 根据配置初始化文件系统安全管理器，解析并校验各工作区真实根目录。
@@ -57,7 +62,7 @@ func NewManager(workspaces []config.WorkspaceConfig, globalDenyGlobs []string) (
 		workspaces:          make(map[string]*Workspace, len(workspaces)),
 		hardSecretDenyGlobs: config.HardSecretDenyGlobs(),
 		globalDenyGlobs:     append([]string(nil), globalDenyGlobs...),
-		locks:               make(map[string]*sync.Mutex),
+		locks:               make(map[string]*pathLock),
 	}
 
 	for _, ws := range workspaces {
@@ -247,22 +252,34 @@ func (m *Manager) GetWorkspace(id string) (*Workspace, error) {
 	return nil, fmt.Errorf("%w: 未授权的工作区 %q（全部目录模式下请留空/填 default，或直接传入有效绝对目录路径）", ErrAccessDenied, id)
 }
 
-// LockPath 对指定规范化绝对路径加锁，防止同一文件并发修改冲突。
+// LockPath 对指定规范化绝对路径加锁，防止同一文件并发修改冲突，并在无等待者时回收锁条目防止内存泄漏。
 func (m *Manager) LockPath(absPath string) func() {
 	key := filepath.Clean(absPath)
 	if runtime.GOOS == "windows" {
 		key = strings.ToLower(key)
 	}
 	m.lockMu.Lock()
-	mu, ok := m.locks[key]
+	entry, ok := m.locks[key]
 	if !ok {
-		mu = &sync.Mutex{}
-		m.locks[key] = mu
+		entry = &pathLock{}
+		m.locks[key] = entry
 	}
+	entry.refs++
 	m.lockMu.Unlock()
 
-	mu.Lock()
-	return mu.Unlock
+	entry.mu.Lock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			entry.mu.Unlock()
+			m.lockMu.Lock()
+			entry.refs--
+			if entry.refs == 0 && m.locks[key] == entry {
+				delete(m.locks, key)
+			}
+			m.lockMu.Unlock()
+		})
+	}
 }
 
 // Resolve 将用户/模型传入的路径解析并验证安全边界。

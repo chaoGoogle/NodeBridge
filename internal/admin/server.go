@@ -962,10 +962,15 @@ func mapServiceErrorStatus(err error) int {
 	}
 }
 
+const maxOptionalJSONBytes = 1 << 20 // 1MB
+
 func decodeOptionalJSON(r io.Reader, dst any) error {
-	raw, err := io.ReadAll(r)
+	raw, err := io.ReadAll(io.LimitReader(r, maxOptionalJSONBytes+1))
 	if err != nil {
 		return err
+	}
+	if len(raw) > maxOptionalJSONBytes {
+		return errors.New("请求体超过 1MB 上限")
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		return nil

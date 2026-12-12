@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *, .dark, .dark *));
 
 @theme {
   --font-sans: 'SF Pro Display', 'Inter', ui-sans-serif, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -8,32 +8,34 @@
 }
 
 :root {
-  --background: #eef2f7;
-  --foreground: #0b0f17;
-  --muted: rgba(15, 23, 42, 0.06);
-  --muted-foreground: #526075;
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.16);
+  color-scheme: light;
+  --background: #e6ecf5;
+  --foreground: #0b1120;
+  --muted: rgba(15, 23, 42, 0.08);
+  --muted-foreground: #475569;
+  --border: rgba(15, 23, 42, 0.12);
+  --border-strong: rgba(15, 23, 42, 0.22);
   --surface: rgba(255, 255, 255, 0.72);
-  --stage: #e4eaf3;
+  --stage: #dce4f0;
   --brand: #2563eb;
   --ring: #2563eb;
-  --glass-tint: 0.78;
+  --glass-tint: 0.80;
   interpolate-size: allow-keywords;
 }
 
 [data-theme='dark'] {
-  --background: #070b14;
-  --foreground: #f1f5f9;
-  --muted: rgba(255, 255, 255, 0.06);
-  --muted-foreground: #94a3b8;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --surface: rgba(15, 23, 42, 0.56);
-  --stage: #0b1120;
+  color-scheme: dark;
+  --background: #060913;
+  --foreground: #f8fafc;
+  --muted: rgba(255, 255, 255, 0.08);
+  --muted-foreground: #cbd5e1;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --surface: rgba(15, 23, 42, 0.62);
+  --stage: #0b1220;
   --brand: #38bdf8;
   --ring: #38bdf8;
-  --glass-tint: 0.58;
+  --glass-tint: 0.62;
 }
 
 html, body, #root {
@@ -44,7 +46,7 @@ html, body, #root {
   overflow: hidden;
   font-family: var(--font-sans);
   color: var(--foreground);
-  background: var(--background);
+  background-color: var(--background);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -52,18 +54,18 @@ html, body, #root {
 .nb-stage {
   background-color: var(--background);
   background-image:
-    radial-gradient(65% 55% at 14% 12%, rgba(56, 189, 248, 0.22), transparent 62%),
-    radial-gradient(55% 50% at 86% 18%, rgba(99, 102, 241, 0.22), transparent 60%),
-    radial-gradient(60% 55% at 50% 92%, rgba(16, 185, 129, 0.15), transparent 62%),
-    radial-gradient(45% 45% at 82% 82%, rgba(236, 72, 153, 0.12), transparent 58%);
+    radial-gradient(65% 55% at 14% 12%, rgba(56, 189, 248, 0.26), transparent 62%),
+    radial-gradient(55% 50% at 86% 18%, rgba(99, 102, 241, 0.28), transparent 60%),
+    radial-gradient(60% 55% at 50% 92%, rgba(16, 185, 129, 0.18), transparent 62%),
+    radial-gradient(45% 45% at 82% 82%, rgba(236, 72, 153, 0.14), transparent 58%);
 }
 
 [data-theme='light'] .nb-stage {
   background-image:
-    radial-gradient(65% 55% at 14% 12%, rgba(56, 189, 248, 0.26), transparent 62%),
-    radial-gradient(55% 50% at 86% 18%, rgba(129, 140, 248, 0.24), transparent 60%),
-    radial-gradient(60% 55% at 50% 92%, rgba(52, 211, 153, 0.20), transparent 62%),
-    radial-gradient(45% 45% at 82% 82%, rgba(244, 114, 182, 0.16), transparent 58%);
+    radial-gradient(65% 55% at 14% 12%, rgba(56, 189, 248, 0.28), transparent 62%),
+    radial-gradient(55% 50% at 86% 18%, rgba(129, 140, 248, 0.26), transparent 60%),
+    radial-gradient(60% 55% at 50% 92%, rgba(52, 211, 153, 0.22), transparent 62%),
+    radial-gradient(45% 45% at 82% 82%, rgba(244, 114, 182, 0.18), transparent 58%);
 }
 
 /* Subtle custom scrollbars strictly inside focused panels */
@@ -83,7 +85,7 @@ html, body, #root {
   background: transparent;
 }
 
-/* Lightweight frosted row container inside scroll panels (avoids creating 50 WebGL layers) */
+/* High-contrast crisp row container inside scroll panels */
 .nb-row {
   background: var(--surface);
   border: 1px solid var(--border);

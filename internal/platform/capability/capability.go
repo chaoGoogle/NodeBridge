@@ -115,6 +115,7 @@ func probeVersionLine(binPath string, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binPath, args...)
+	process.HideWindow(cmd)
 	cmd.WaitDelay = 100 * time.Millisecond
 	out, err := cmd.CombinedOutput()
 	if err != nil {

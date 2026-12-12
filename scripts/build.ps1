@@ -1,20 +1,23 @@
-﻿<#
+<#
 .SYNOPSIS
     NodeBridge 一键自动构建脚本（Windows PowerShell）
 .DESCRIPTION
-    自动检测 Go 环境、安全停止正在运行的 NodeBridge 守护进程、编译最新 nodebridge.exe、
-    并在构建完成后按需重启后台服务或直接打开 Web 安全控制台（全程无需手敲命令）。
+    自动检测 Go 环境、安全停止正在运行的 NodeBridge 守护进程、编译最新无黑窗 nodebridge.exe（默认 -H=windowsgui），
+    并在构建完成后按需重启后台服务或直接打开 Web 安全控制台（全程无 CMD 控制台黑框）。
 .PARAMETER Test
     构建前执行 go vet 静态检查。
 .PARAMETER Launch
-    构建完成后直接启动 NodeBridge 并自动在浏览器中打开 Web 安全控制台。
+    构建完成后直接静默启动 NodeBridge 并自动在浏览器中打开 Web 安全控制台。
 .PARAMETER NoRestart
     构建完成后不自动重启原有后台服务。
+.PARAMETER Console
+    显式编译带命令行控制台的调试版本（默认编译无黑窗 GUI 静默版 -H=windowsgui）。
 #>
 param(
     [switch]$Test,
     [switch]$Launch,
-    [switch]$NoRestart
+    [switch]$NoRestart,
+    [switch]$Console
 )
 
 $ErrorActionPreference = "Stop"
@@ -65,12 +68,18 @@ if ($runningProcs) {
     Start-Sleep -Milliseconds 600
 }
 
-# 4. 编译 nodebridge.exe（包含嵌入的 Web UI）
-Write-Host "[..] 正在编译 nodebridge.exe ..." -ForegroundColor Yellow
+# 4. 编译 nodebridge.exe（默认使用 -H=windowsgui 彻底消除 Windows 黑色 CMD 控制台窗口）
+$ldflags = "-s -w -H=windowsgui"
+$modeLabel = "无黑窗静默版 (windowsgui)"
+if ($Console) {
+    $ldflags = "-s -w"
+    $modeLabel = "控制台调试版 (console)"
+}
+Write-Host "[..] 正在编译 nodebridge.exe [$modeLabel] ..." -ForegroundColor Yellow
 $tmpExe = Join-Path $RepoRoot "nodebridge.new.exe"
 if (Test-Path $tmpExe) { Remove-Item $tmpExe -Force }
 
-& go build -ldflags "-s -w" -o $tmpExe ./cmd/nodebridge
+& go build -ldflags $ldflags -o $tmpExe ./cmd/nodebridge
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[错误] go build 编译失败！" -ForegroundColor Red
     exit $LASTEXITCODE
@@ -78,22 +87,22 @@ if ($LASTEXITCODE -ne 0) {
 
 Move-Item -Path $tmpExe -Destination $exePath -Force
 $sizeMB = [Math]::Round((Get-Item $exePath).Length / 1MB, 2)
-Write-Host "[OK] 编译成功: $exePath ($sizeMB MB)" -ForegroundColor Green
+Write-Host "[OK] 编译成功: $exePath ($sizeMB MB, $modeLabel)" -ForegroundColor Green
 
 # 5. 按需重启后台服务或启动 Web UI
 if ($Launch) {
-    Write-Host "[..] 正在启动 NodeBridge 并打开 Web 安全控制台..." -ForegroundColor Cyan
-    Start-Process -FilePath $exePath -WorkingDirectory $RepoRoot
+    Write-Host "[..] 正在静默启动 NodeBridge 并打开 Web 安全控制台..." -ForegroundColor Cyan
+    Start-Process -FilePath $exePath -ArgumentList "ui" -WorkingDirectory $RepoRoot -WindowStyle Hidden
 } elseif ($wasRunning -and -not $NoRestart -and (Test-Path $cfgPath)) {
     Write-Host "[..] 正在恢复运行中的 NodeBridge 服务..." -ForegroundColor Yellow
     & $exePath service start --config $cfgPath
     if ($LASTEXITCODE -eq 0) {
         Write-Host "[OK] 后台服务已恢复运行。" -ForegroundColor Green
     } else {
-        Write-Host "[提示] 后台服务未通过计划任务恢复，如需启动请双击 start-ui.bat 或运行 nodebridge.exe。" -ForegroundColor Yellow
+        Write-Host "[提示] 后台服务未通过计划任务恢复，如需启动请双击 nodebridge.exe 或 start-ui.vbs。" -ForegroundColor Yellow
     }
 }
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  构建完成！双击 start-ui.bat 或 nodebridge.exe 即可打开图形界面。" -ForegroundColor Green
+Write-Host "  构建完成！双击 nodebridge.exe 或 start-ui.vbs 即可无黑窗打开图形界面。" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Cyan

@@ -26,6 +26,7 @@ import (
 	"nodebridge/internal/config"
 	"nodebridge/internal/core/approval"
 	"nodebridge/internal/core/audit"
+	"nodebridge/internal/core/cache"
 	"nodebridge/internal/core/oauth"
 	"nodebridge/internal/core/policy"
 	"nodebridge/internal/core/session"
@@ -199,6 +200,7 @@ func openBrowserURL(target string) {
 	default:
 		cmd = exec.Command("xdg-open", target)
 	}
+	process.HideWindow(cmd)
 	_ = cmd.Start()
 }
 
@@ -552,6 +554,7 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 		log.Printf("[警告] 工作流计划/记忆存储初始化失败（core.workflow 将自动降级隔离）: %v", wfErr)
 	}
 	pluginMgr := plugin.NewManager(cfg.Storage.DataDir, broker.EmitEvent)
+	mcpCache := cache.New(512, broker.EmitEvent)
 
 	mcpSrv := mcpserver.NewMCPServer(appVersion, tools.Deps{
 		FS:       fsMgr,
@@ -563,6 +566,7 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 		Cap:      &capInfo,
 		Workflow: wfStore,
 		Plugins:  pluginMgr,
+		Cache:    mcpCache,
 	})
 
 	staticAuth := session.NewBearerTokenAuthProvider(cfg.Server.MCPToken)
@@ -594,6 +598,7 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 	adminSrv.AttachSetupControl(absCfg, cfg)
 	adminSrv.AttachWorkflowStore(wfStore)
 	adminSrv.AttachPluginManager(pluginMgr)
+	adminSrv.AttachCache(mcpCache)
 	adminSrv.AttachServiceControl(newDaemonServiceController(cfg, absCfg, svcName, func(reason string) {
 		log.Printf("[NodeBridge] 收到受控停机指令 (%s)，即将优雅退出...", reason)
 		cancel()

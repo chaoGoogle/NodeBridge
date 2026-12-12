@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
+	"nodebridge/internal/platform/process"
 )
 
 const (
@@ -707,6 +708,7 @@ func queryWindowsTask(name string) (Status, bool) {
 
 func hiddenExecCommand(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
+	process.HideWindow(cmd)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: winCreateNoWindow,
 		HideWindow:    true,
@@ -716,6 +718,7 @@ func hiddenExecCommand(name string, args ...string) *exec.Cmd {
 
 func hiddenExecCommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
+	process.HideWindow(cmd)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		CreationFlags: winCreateNoWindow,
 		HideWindow:    true,

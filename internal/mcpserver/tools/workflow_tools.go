@@ -120,7 +120,19 @@ func registerWorkflowTools(srv *mcp.Server, d Deps) {
 		if err := authorizePrincipal(ctx, d, "workspace.outline", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("outline|%s|%s", in.WorkspaceID, in.Path)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*filesystem.OutlineResult); ok2 {
+					recordAudit(ctx, d.Audit, "workspace.outline", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.FS.Outline(in.WorkspaceID, in.Path)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(in.WorkspaceID, cacheKey, res, 30*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "workspace.outline", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})

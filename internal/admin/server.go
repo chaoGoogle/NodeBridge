@@ -16,6 +16,7 @@ import (
 	"nodebridge/internal/config"
 	"nodebridge/internal/core/approval"
 	"nodebridge/internal/core/audit"
+	"nodebridge/internal/core/cache"
 	"nodebridge/internal/core/oauth"
 	"nodebridge/internal/core/policy"
 	"nodebridge/internal/core/store"
@@ -70,6 +71,7 @@ type Server struct {
 	cfg               *config.Config
 	wfStore           *workflow.Store
 	pluginMgr         *plugin.Manager
+	mcpCache          *cache.Cache
 }
 
 // NewServer 创建本地管理服务实例。
@@ -114,6 +116,11 @@ func (s *Server) AttachSecurityControl(policyEng *policy.Engine, dataDir string,
 // AttachServiceControl 注入开机自启动与守护进程控制器，供控制台查询状态及受控重启/卸载。
 func (s *Server) AttachServiceControl(ctrl ServiceController) {
 	s.svcCtrl = ctrl
+}
+
+// AttachCache 注入高频只读 MCP 工具的智能缓存实例，用于控制台实时观测命中率与一键清空。
+func (s *Server) AttachCache(c *cache.Cache) {
+	s.mcpCache = c
 }
 
 // Handler 返回挂载了静态控制台页面、REST API 与 SSE 事件流的 HTTP Handler。
@@ -162,6 +169,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/workflow/skills", s.withAuth(s.handleWorkflowSkills))
 	mux.HandleFunc("/api/plugins", s.withAuth(s.handlePlugins))
 	mux.HandleFunc("/api/plugins/", s.withAuth(s.handlePluginAction))
+	mux.HandleFunc("/api/cache/clear", s.withAuth(s.handleCacheClear))
 
 	return mux
 }
@@ -209,6 +217,12 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		pluginsList = s.pluginMgr.List()
 	}
 
+	var cacheStats *cache.Stats
+	if s.mcpCache != nil {
+		st := s.mcpCache.Stats()
+		cacheStats = &st
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"device_id":     s.deviceID,
 		"mcp_listen":    s.mcpAddr,
@@ -230,6 +244,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"memories":      memories,
 		"skills":        skills,
 		"plugins":       pluginsList,
+		"cache":         cacheStats,
 	})
 }
 
@@ -1026,4 +1041,24 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func (s *Server) handleCacheClear(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	removed := 0
+	var stats cache.Stats
+	if s.mcpCache != nil {
+		removed = s.mcpCache.Clear()
+		stats = s.mcpCache.Stats()
+	} else {
+		stats = cache.Stats{Namespaces: map[string]int{}}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"removed": removed,
+		"cache":   stats,
+	})
 }

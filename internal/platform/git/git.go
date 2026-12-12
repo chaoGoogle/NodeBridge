@@ -16,6 +16,7 @@ import (
 
 	"nodebridge/internal/core/audit"
 	"nodebridge/internal/platform/filesystem"
+	"nodebridge/internal/platform/process"
 )
 
 const (
@@ -727,6 +728,7 @@ func (a *Adapter) execGit(ctx context.Context, cwd string, stdin []byte, stdout,
 	// 禁用外部 hooks、quotePath 转义与 ext 协议，防止恶意仓库通过配置或转义路径绕过安全检查
 	fullArgs := append([]string{"-c", "core.hooksPath=", "-c", "core.quotePath=false", "-c", "protocol.ext.allow=never"}, args...)
 	cmd := exec.CommandContext(runCtx, a.gitPath, fullArgs...)
+	process.HideWindow(cmd)
 	cmd.Dir = cwd
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)

@@ -17,6 +17,7 @@ import (
 
 	"nodebridge/internal/core/approval"
 	"nodebridge/internal/core/audit"
+	"nodebridge/internal/core/cache"
 	"nodebridge/internal/core/policy"
 	"nodebridge/internal/core/session"
 	"nodebridge/internal/core/task"
@@ -43,6 +44,7 @@ type Deps struct {
 	Cap      *capability.Info // 可选：Daemon 启动时探测并缓存的宿主机能力（为空时按需惰性探测）
 	Workflow *workflow.Store  // 可选：持久化结构化执行计划（Plan）与工作区记忆（Memory）
 	Plugins  *plugin.Manager  // 可选：模块化插件管理器（一切皆插件 + 故障隔离）
+	Cache    *cache.Cache     // 可选：高频只读工具智能缓存（写操作自动按工作区失效）
 }
 
 // --- 工具输入/输出 Schema 定义 ---
@@ -497,6 +499,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		}
 
 		res, _ := outcome.Result.(*filesystem.PatchResult)
+		if d.Cache != nil {
+			d.Cache.InvalidateNamespace(in.WorkspaceID)
+		}
 		recordAudit(ctx, d.Audit, "workspace.patch", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": path, "created": res != nil && res.Created}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
 	})
@@ -577,6 +582,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		}
 
 		res, _ := outcome.Result.(*filesystem.WriteResult)
+		if d.Cache != nil {
+			d.Cache.InvalidateNamespace(in.WorkspaceID)
+		}
 		recordAudit(ctx, d.Audit, "workspace.write", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": path, "created": res != nil && res.Created}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
 	})
@@ -646,6 +654,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		}
 
 		res, _ := outcome.Result.(*filesystem.MkdirResult)
+		if d.Cache != nil {
+			d.Cache.InvalidateNamespace(in.WorkspaceID)
+		}
 		recordAudit(ctx, d.Audit, "workspace.mkdir", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": targetPath, "created": res != nil && res.Created}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
 	})
@@ -716,6 +727,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		}
 
 		res, _ := outcome.Result.(*filesystem.MoveResult)
+		if d.Cache != nil {
+			d.Cache.InvalidateNamespace(in.WorkspaceID)
+		}
 		recordAudit(ctx, d.Audit, "workspace.move", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"source_path": srcRel, "destination_path": dstRel}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
 	})
@@ -790,6 +804,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		}
 
 		res, _ := outcome.Result.(*filesystem.DeleteResult)
+		if d.Cache != nil {
+			d.Cache.InvalidateNamespace(in.WorkspaceID)
+		}
 		recordAudit(ctx, d.Audit, "workspace.delete", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": targetPath, "recursive": res != nil && res.Recursive}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
 	})
@@ -810,7 +827,19 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 			recordAudit(ctx, d.Audit, "git.status", in.WorkspaceID, string(ev.RiskLevel), in, "UNAVAILABLE", "", start, err)
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("git_status|%s|%s", in.WorkspaceID, in.Path)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*git.StatusResult); ok2 {
+					recordAudit(ctx, d.Audit, "git.status", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.Git.StatusAt(ctx, in.WorkspaceID, in.Path)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(in.WorkspaceID, cacheKey, res, 8*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "git.status", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -933,6 +962,9 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 		}
 
 		res, _ := outcome.Result.(*git.ApplyPatchResult)
+		if d.Cache != nil {
+			d.Cache.InvalidateNamespace(in.WorkspaceID)
+		}
 		recordAudit(ctx, d.Audit, "git.apply_patch", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"files": affected}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
 	})

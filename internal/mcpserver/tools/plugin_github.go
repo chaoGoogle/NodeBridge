@@ -15,6 +15,7 @@ import (
 	"nodebridge/internal/core/approval"
 	"nodebridge/internal/core/policy"
 	"nodebridge/internal/core/session"
+	"nodebridge/internal/platform/process"
 )
 
 type GitHubListInput struct {
@@ -54,6 +55,7 @@ func runGH(ctx context.Context, cwd string, args ...string) (string, error) {
 	stdout := &limitedBuffer{max: 2 * 1024 * 1024}
 	stderr := &limitedBuffer{max: 64 * 1024}
 	cmd := exec.CommandContext(runCtx, bin, args...)
+	process.HideWindow(cmd)
 	cmd.Dir = cwd
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

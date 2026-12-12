@@ -273,6 +273,42 @@ func buildBuiltinPlugins(d Deps, mgr *plugin.Manager) []plugin.Plugin {
 				return nil
 			},
 		},
+		&funcPlugin{
+			id:          "ext.context",
+			name:        "智能上下文与代码地图插件（RepoMap / SmartRead / Deps）",
+			version:     "1.0.0",
+			description: "遵循高信噪比单次复合调用理念：提供代码库全景地图、按符号精准读取与免 Shell 依赖解析（带智能缓存）",
+			essential:   false,
+			tools:       []string{"workspace.repo_map", "workspace.smart_read", "project.deps"},
+			healthFn: func(context.Context) error {
+				if d.FS == nil {
+					return errors.New("文件系统管理器未初始化")
+				}
+				return nil
+			},
+			registerFn: func(srv *mcp.Server, _ plugin.GuardFunc) error {
+				registerContextTools(srv, d)
+				return nil
+			},
+		},
+		&funcPlugin{
+			id:          "ext.cache",
+			name:        "智能缓存观测与控制插件",
+			version:     "1.0.0",
+			description: "提供 MCP 工具读取缓存命中率观测、按工作区自动失效与手动清空控制",
+			essential:   false,
+			tools:       []string{"cache.stats"},
+			healthFn: func(context.Context) error {
+				if d.Cache == nil {
+					return errors.New("缓存实例未启用")
+				}
+				return nil
+			},
+			registerFn: func(srv *mcp.Server, _ plugin.GuardFunc) error {
+				registerCacheTools(srv, d)
+				return nil
+			},
+		},
 	}
 }
 

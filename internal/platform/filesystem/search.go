@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"nodebridge/internal/core/audit"
+	"nodebridge/internal/platform/process"
 )
 
 const (
@@ -428,7 +429,9 @@ func (s *fileSearch) flush() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultRGTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, s.rg, args...).Output()
+	rgCmd := exec.CommandContext(ctx, s.rg, args...)
+	process.HideWindow(rgCmd)
+	output, err := rgCmd.Output()
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 		return

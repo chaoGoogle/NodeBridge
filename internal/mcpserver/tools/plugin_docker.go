@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"nodebridge/internal/core/audit"
+	"nodebridge/internal/platform/process"
 )
 
 type DockerPSInput struct {
@@ -62,6 +63,7 @@ func registerDockerTools(srv *mcp.Server, d Deps) {
 		defer cancel()
 		var stdout, stderr bytes.Buffer
 		cmd := exec.CommandContext(runCtx, bin, args...)
+		process.HideWindow(cmd)
 		cmd.Stdout = &stdout
 		cmd.Stderr = &stderr
 		if err := cmd.Run(); err != nil {
@@ -112,6 +114,7 @@ func registerDockerTools(srv *mcp.Server, d Deps) {
 		defer cancel()
 		outBuf := &limitedBuffer{max: 2 * 1024 * 1024}
 		cmd := exec.CommandContext(runCtx, bin, "logs", "--tail", strconv.Itoa(tail), name)
+		process.HideWindow(cmd)
 		cmd.Stdout = outBuf
 		cmd.Stderr = outBuf
 		if err := cmd.Run(); err != nil {

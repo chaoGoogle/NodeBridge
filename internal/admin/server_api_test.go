@@ -81,11 +81,11 @@ func doAdminReq(t *testing.T, method, url, token, body string) *http.Response {
 func TestAdminStateKillSwitchAndGrantsAPI(t *testing.T) {
 	_, broker, ts := newTestAdminServer(t)
 
-	// 1. Unauthorized request -> 401
+	// 1. Local request without token -> 200 (local admin auth disabled)
 	resp := doAdminReq(t, http.MethodGet, ts.URL+"/api/state", "", "")
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("expected 401 without token, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 without token, got %d", resp.StatusCode)
 	}
 
 	// 2. GET /api/state -> 200

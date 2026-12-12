@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { KeyRound, Moon, Pause, Play, RefreshCw, Shield, Sun } from 'lucide-react'
+import { Moon, Pause, Play, RefreshCw, Shield, Sun } from 'lucide-react'
 import {
   GlassActionButton,
   GlassBadge,
-  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
@@ -11,7 +10,7 @@ import {
   GlassTabs,
 } from '@/components/liquid-glass'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { apiRequest, getInitialToken, persistToken } from '@/api'
+import { apiRequest } from '@/api'
 import { ApprovalsPanel } from '@/components/ApprovalsPanel'
 import { OverviewTab } from '@/components/OverviewTab'
 import { SecurityTab } from '@/components/SecurityTab'
@@ -22,9 +21,7 @@ import type { AdminState } from '@/types'
 type MainTab = 'overview' | 'security' | 'workspace' | 'system'
 
 export default function App() {
-  const [token, setToken] = useState<string>(() => getInitialToken())
-  const [tokenDraft, setTokenDraft] = useState<string>(() => getInitialToken())
-  const [showAuthModal, setShowAuthModal] = useState<boolean>(() => !getInitialToken())
+  const token = ''
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const attr = document.documentElement.getAttribute('data-theme')
     return attr === 'light' ? 'light' : 'dark'
@@ -50,7 +47,6 @@ export default function App() {
 
   const refreshState = useCallback(
     async (force = false) => {
-      if (!token) return
       try {
         const data = await apiRequest<AdminState>(token, '/api/state')
         const digest = JSON.stringify(data)
@@ -59,15 +55,11 @@ export default function App() {
           setState(data)
         }
         setConnected(true)
-        setShowAuthModal(false)
-      } catch (err: any) {
+      } catch {
         setConnected(false)
-        if (err?.status === 401 || err?.status === 403) {
-          setShowAuthModal(true)
-        }
       }
     },
-    [token],
+    [],
   )
 
   const scheduleRefresh = useCallback(() => {
@@ -79,10 +71,9 @@ export default function App() {
   }, [refreshState])
 
   useEffect(() => {
-    if (!token) return
     void refreshState(true)
 
-    const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`)
+    const es = new EventSource('/api/events')
     es.onopen = () => setConnected(true)
     es.onmessage = () => scheduleRefresh()
     es.onerror = () => setConnected(false)
@@ -101,7 +92,7 @@ export default function App() {
         debounceRef.current = null
       }
     }
-  }, [token, refreshState, scheduleRefresh])
+  }, [refreshState, scheduleRefresh])
 
   const runAction = useCallback(
     async (fn: () => Promise<any>, okMsg?: string) => {
@@ -117,17 +108,6 @@ export default function App() {
     },
     [refreshState],
   )
-
-  const handleSaveToken = async () => {
-    const trimmed = tokenDraft.trim()
-    if (!trimmed) {
-      toast.error('请输入 Admin Token')
-      return
-    }
-    persistToken(trimmed)
-    setToken(trimmed)
-    setShowAuthModal(false)
-  }
 
   const isPaused = Boolean(state.pause?.paused)
   const isRelayOnline = Boolean(state.relay?.allow_remote_traffic && state.relay?.public_url)
@@ -210,16 +190,6 @@ export default function App() {
               <GlassButtonGroupSeparator />
               <GlassButtonGroupItem aria-label="切换明暗主题" onClick={toggleTheme}>
                 {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-              </GlassButtonGroupItem>
-              <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem
-                aria-label="配置管理令牌"
-                onClick={() => {
-                  setTokenDraft(token)
-                  setShowAuthModal(true)
-                }}
-              >
-                <KeyRound className="h-3.5 w-3.5" />
               </GlassButtonGroupItem>
             </GlassButtonGroup>
           </div>
@@ -503,53 +473,6 @@ export default function App() {
           )}
         </section>
       </main>
-
-      {/* Admin Token Auth Modal */}
-      {showAuthModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-md p-4">
-          <div className="w-full max-w-md">
-            <GlassCard className="rounded-2xl p-5">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-500/20 text-sky-400">
-                  <KeyRound className="h-4 w-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-bold">连接 NodeBridge 本地控制台</h2>
-                  <p className="text-[11px] text-[var(--muted-foreground)]">
-                    请输入终端启动日志中打印的 Admin Token
-                  </p>
-                </div>
-              </div>
-              <input
-                type="password"
-                value={tokenDraft}
-                onChange={(e) => setTokenDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleSaveToken()
-                }}
-                placeholder="粘贴 admin_token…"
-                className="mt-4 w-full rounded-xl border border-[var(--border-strong)] bg-black/25 px-3 py-2 font-mono text-xs outline-none focus:border-sky-400"
-                autoFocus
-              />
-              <div className="mt-4 flex justify-end gap-2">
-                {connected && (
-                  <GlassButton size="sm" onClick={() => setShowAuthModal(false)}>
-                    取消
-                  </GlassButton>
-                )}
-                <GlassButton
-                  size="sm"
-                  material="tinted"
-                  className="bg-sky-600 text-white"
-                  onClick={() => void handleSaveToken()}
-                >
-                  连接控制台
-                </GlassButton>
-              </div>
-            </GlassCard>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

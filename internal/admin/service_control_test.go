@@ -193,17 +193,7 @@ func TestServiceControlEndpoints(t *testing.T) {
 		t.Fatalf("期望畸形 JSON 返回 400，实际 %d", resp.StatusCode)
 	}
 
-	// 5. 未鉴权返回 401，非 POST 方法返回 405
-	unauthReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/service/restart", nil)
-	unauthResp, err := http.DefaultClient.Do(unauthReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	unauthResp.Body.Close()
-	if unauthResp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("期望未鉴权返回 401，实际 %d", unauthResp.StatusCode)
-	}
-
+	// 5. 非 POST 方法返回 405
 	resp = doReq(http.MethodGet, "/api/service/restart", "")
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusMethodNotAllowed {

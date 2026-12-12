@@ -2,7 +2,6 @@
 package admin
 
 import (
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -168,27 +167,8 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		token := extractAdminToken(r)
-		if s.adminToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.adminToken)) != 1 {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{
-				"error": "管理令牌无效，请提供正确的 Admin Token",
-			})
-			return
-		}
-		next(w, r)
-	}
-}
-
-func extractAdminToken(r *http.Request) string {
-	auth := strings.TrimSpace(r.Header.Get("Authorization"))
-	if parts := strings.SplitN(auth, " ", 2); len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
-		return strings.TrimSpace(parts[1])
-	}
-	if r.URL.Path == "/api/events" {
-		return strings.TrimSpace(r.URL.Query().Get("token"))
-	}
-	return ""
+	// 本地控制台已关闭密钥登录校验（Admin 服务仅监听本机回环地址，直接放行）
+	return next
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {

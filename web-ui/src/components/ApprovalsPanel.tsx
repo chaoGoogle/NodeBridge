@@ -1,0 +1,257 @@
+import { memo } from 'react'
+import { Check, Clock, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import {
+  GlassBadge,
+  GlassButton,
+  GlassCard,
+  GlassCounter,
+  GlassSlideToConfirm,
+} from '@/components/liquid-glass'
+import type { AdminState, ApprovalRequest, OAuthPendingRequest } from '@/types'
+
+interface Props {
+  state: AdminState
+  onApprove: (id: string, mins: number) => Promise<void>
+  onReject: (id: string) => Promise<void>
+  onResolveOAuth: (reqId: string, approve: boolean) => Promise<void>
+  onKillAll: () => Promise<void>
+}
+
+function DiffPreview({ diff }: { diff: string }) {
+  const lines = diff.split('\n').slice(0, 24)
+  return (
+    <pre className="mt-2 max-h-32 overflow-auto rounded-lg bg-black/30 p-2 font-mono text-[11px] leading-relaxed nb-scroll">
+      {lines.map((line, idx) => {
+        const cls = line.startsWith('+')
+          ? 'text-emerald-400'
+          : line.startsWith('-')
+            ? 'text-rose-400'
+            : line.startsWith('@@')
+              ? 'text-sky-400'
+              : 'text-slate-300'
+        return (
+          <div key={idx} className={cls}>
+            {line}
+          </div>
+        )
+      })}
+    </pre>
+  )
+}
+
+const ApprovalCard = memo(function ApprovalCard({
+  req,
+  onApprove,
+  onReject,
+}: {
+  req: ApprovalRequest
+  onApprove: (id: string, mins: number) => Promise<void>
+  onReject: (id: string) => Promise<void>
+}) {
+  return (
+    <div className="nb-row rounded-xl p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-400">
+            {req.risk_level || 'L1'}
+          </span>
+          <span className="truncate font-mono font-semibold">{req.tool}</span>
+        </div>
+        {req.workspace_id && (
+          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[var(--muted-foreground)]">
+            {req.workspace_id}
+          </span>
+        )}
+      </div>
+
+      {(req.summary || req.reason) && (
+        <p className="mt-1.5 text-[11px] text-[var(--muted-foreground)] line-clamp-2">
+          {req.summary || req.reason}
+        </p>
+      )}
+
+      {req.command_preview && (
+        <pre className="mt-1.5 max-h-20 overflow-auto rounded-lg bg-black/25 p-2 font-mono text-[11px] text-sky-300 nb-scroll">
+          {req.command_preview}
+        </pre>
+      )}
+      {req.diff_preview && <DiffPreview diff={req.diff_preview} />}
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-emerald-600 text-white"
+          icon={<Check className="h-3.5 w-3.5" />}
+          onClick={() => void onApprove(req.id, 0)}
+        >
+          批准单次
+        </GlassButton>
+        {req.allow_batch_ttl && (
+          <GlassButton
+            size="sm"
+            icon={<Clock className="h-3.5 w-3.5" />}
+            onClick={() => void onApprove(req.id, 15)}
+          >
+            15分钟
+          </GlassButton>
+        )}
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-rose-600/90 text-white"
+          icon={<X className="h-3.5 w-3.5" />}
+          onClick={() => void onReject(req.id)}
+        >
+          拒绝
+        </GlassButton>
+      </div>
+    </div>
+  )
+})
+
+const OAuthCard = memo(function OAuthCard({
+  req,
+  onResolve,
+}: {
+  req: OAuthPendingRequest
+  onResolve: (id: string, approve: boolean) => Promise<void>
+}) {
+  return (
+    <div className="nb-row rounded-xl p-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold text-sky-400">OAuth 客户端接入</span>
+        <span className="font-mono text-[10px] text-[var(--muted-foreground)]">
+          {req.client_name || req.client_id}
+        </span>
+      </div>
+      {req.redirect_uri && (
+        <p className="mt-1 truncate font-mono text-[10px] text-[var(--muted-foreground)]">
+          {req.redirect_uri}
+        </p>
+      )}
+      <div className="mt-2 flex items-center gap-1.5">
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-sky-600 text-white"
+          onClick={() => void onResolve(req.id, true)}
+        >
+          允许接入
+        </GlassButton>
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-rose-600/90 text-white"
+          onClick={() => void onResolve(req.id, false)}
+        >
+          拒绝
+        </GlassButton>
+      </div>
+    </div>
+  )
+})
+
+export const ApprovalsPanel = memo(function ApprovalsPanel({
+  state,
+  onApprove,
+  onReject,
+  onResolveOAuth,
+  onKillAll,
+}: Props) {
+  const pending = state.pending ?? []
+  const oauthPending = state.oauth_pending ?? []
+  const totalPending = pending.length + oauthPending.length
+  const runningTasks = (state.tasks ?? []).filter((t) => t.status === 'RUNNING').length
+  const workspacesCount = (state.workspaces ?? []).length
+  const auditCount = (state.audit ?? []).length
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {/* Compact 4-Metric Liquid Glass KPI Strip */}
+      <GlassCard className="shrink-0 rounded-2xl p-3">
+        <div className="grid grid-cols-4 gap-2 text-center">
+          <div className="rounded-xl bg-white/5 py-1.5 px-1">
+            <div className="text-[10px] text-[var(--muted-foreground)]">待审批</div>
+            <div className="mt-0.5 text-lg font-semibold text-amber-400">
+              <GlassCounter value={totalPending} />
+            </div>
+          </div>
+          <div className="rounded-xl bg-white/5 py-1.5 px-1">
+            <div className="text-[10px] text-[var(--muted-foreground)]">运行任务</div>
+            <div className="mt-0.5 text-lg font-semibold text-sky-400">
+              <GlassCounter value={runningTasks} />
+            </div>
+          </div>
+          <div className="rounded-xl bg-white/5 py-1.5 px-1">
+            <div className="text-[10px] text-[var(--muted-foreground)]">工作区</div>
+            <div className="mt-0.5 text-lg font-semibold text-emerald-400">
+              <GlassCounter value={workspacesCount} />
+            </div>
+          </div>
+          <div className="rounded-xl bg-white/5 py-1.5 px-1">
+            <div className="text-[10px] text-[var(--muted-foreground)]">近期审计</div>
+            <div className="mt-0.5 text-lg font-semibold">
+              <GlassCounter value={auditCount} />
+            </div>
+          </div>
+        </div>
+      </GlassCard>
+
+      {/* Priority Approvals Deck (fills remaining left-column height cleanly) */}
+      <GlassCard className="flex min-h-0 flex-1 flex-col rounded-2xl p-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+          <div className="flex items-center gap-2">
+            {totalPending > 0 ? (
+              <ShieldAlert className="h-4 w-4 text-amber-400" />
+            ) : (
+              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            )}
+            <span className="text-sm font-semibold">实时审批队列</span>
+          </div>
+          <GlassBadge>{totalPending > 0 ? `${totalPending} 待处理` : '空闲'}</GlassBadge>
+        </div>
+
+        <div className="mt-2.5 flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1 nb-scroll">
+          {totalPending === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center py-6">
+              <ShieldCheck className="h-9 w-9 text-emerald-400/70 mb-2" />
+              <p className="text-xs font-medium">全部就绪 · 当前无待审批请求</p>
+              <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+                L1/L2 敏感写操作与 OAuth 接入将实时推送至此
+              </p>
+            </div>
+          ) : (
+            <>
+              {oauthPending.map((req) => (
+                <OAuthCard key={req.id} req={req} onResolve={onResolveOAuth} />
+              ))}
+              {pending.map((req) => (
+                <ApprovalCard
+                  key={req.id}
+                  req={req}
+                  onApprove={onApprove}
+                  onReject={onReject}
+                />
+              ))}
+            </>
+          )}
+        </div>
+
+        {/* Deliberate Slide-to-Confirm Emergency Kill-All */}
+        <div className="mt-3 shrink-0 pt-2.5 border-t border-[var(--border)]">
+          <GlassSlideToConfirm
+            size="sm"
+            pendingLabel="正在急停…"
+            successLabel="已触发急停"
+            errorLabel="急停失败"
+            fillClassName="bg-rose-600/80"
+            onConfirm={onKillAll}
+          >
+            右滑触发紧急急停 (Kill-All)
+          </GlassSlideToConfirm>
+        </div>
+      </GlassCard>
+    </div>
+  )
+})

@@ -98,7 +98,10 @@ func (d DisabledConnector) Status() Status {
 }
 func (d DisabledConnector) Subscribe() (<-chan Status, func()) {
 	ch := make(chan Status)
-	return ch, func() { close(ch) }
+	var once sync.Once
+	return ch, func() {
+		once.Do(func() { close(ch) })
+	}
 }
 
 // ExternalConnector 适配用户自有的 HTTPS 反向代理（如 Tailscale Funnel、Caddy、Nginx、FRP）。
@@ -332,9 +335,11 @@ func (c *CloudflaredConnector) Disconnect(reason string) error {
 		cancel()
 	}
 	if done != nil {
+		timer := time.NewTimer(3 * time.Second)
 		select {
 		case <-done:
-		case <-time.After(3 * time.Second):
+			timer.Stop()
+		case <-timer.C:
 		}
 	}
 	return nil

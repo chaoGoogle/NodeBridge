@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -73,13 +74,17 @@ func registerNetTools(srv *mcp.Server, d Deps) {
 		}
 		timeout := time.Duration(toMs) * time.Millisecond
 
+		dialer := &net.Dialer{Timeout: timeout}
 		results := make([]NetPortStatus, 0, len(in.Ports))
 		for _, port := range in.Ports {
+			if ctx.Err() != nil {
+				return nil, nil, ctx.Err()
+			}
 			if port < 1 || port > 65535 {
 				continue
 			}
 			t0 := time.Now()
-			conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), timeout)
+			conn, err := dialer.DialContext(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
 			open := err == nil
 			if conn != nil {
 				_ = conn.Close()
@@ -141,8 +146,29 @@ func registerNetTools(srv *mcp.Server, d Deps) {
 		for k, v := range in.Headers {
 			httpReq.Header.Set(k, v)
 		}
+		dialer := &net.Dialer{Timeout: time.Duration(toSec) * time.Second}
+		transport := &http.Transport{
+			DisableKeepAlives: true,
+			DialContext: func(dctx context.Context, network, addr string) (net.Conn, error) {
+				h, port, splitErr := net.SplitHostPort(addr)
+				if splitErr != nil {
+					return nil, splitErr
+				}
+				ips, lookupErr := net.DefaultResolver.LookupIPAddr(dctx, h)
+				if lookupErr != nil || len(ips) == 0 {
+					return nil, fmt.Errorf("无法解析回环地址 %q: %v", h, lookupErr)
+				}
+				for _, ip := range ips {
+					if !ip.IP.IsLoopback() {
+						return nil, fmt.Errorf("安全限制：目标 %q 解析到非回环 IP %s，已拒绝", h, ip.IP.String())
+					}
+				}
+				return dialer.DialContext(dctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+			},
+		}
 		client := &http.Client{
-			Timeout: time.Duration(toSec) * time.Second,
+			Timeout:   time.Duration(toSec) * time.Second,
+			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -159,7 +185,11 @@ func registerNetTools(srv *mcp.Server, d Deps) {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 		truncated := len(raw) > maxBody
 		if truncated {
-			raw = raw[:maxBody]
+			cut := maxBody
+			for cut > 0 && !utf8.RuneStart(raw[cut]) {
+				cut--
+			}
+			raw = raw[:cut]
 		}
 		hdrs := make(map[string]string)
 		for k, vals := range resp.Header {

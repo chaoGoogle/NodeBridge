@@ -1,7 +1,6 @@
 package tools
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -52,17 +51,25 @@ func runGH(ctx context.Context, cwd string, args ...string) (string, error) {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	var stdout, stderr bytes.Buffer
+	stdout := &limitedBuffer{max: 2 * 1024 * 1024}
+	stderr := &limitedBuffer{max: 64 * 1024}
 	cmd := exec.CommandContext(runCtx, bin, args...)
 	cmd.Dir = cwd
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = strings.TrimSpace(stdout.String())
 		}
-		return "", fmt.Errorf("gh %s 失败: %w (%s)", strings.Join(args, " "), err, msg)
+		sub := args
+		if len(sub) > 2 {
+			sub = sub[:2]
+		}
+		return "", fmt.Errorf("gh %s 失败: %w (%s)", strings.Join(sub, " "), err, msg)
+	}
+	if stdout.overflow {
+		return "", errors.New("gh 输出超过 2MB 上限，请缩小查询范围")
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
@@ -101,7 +108,9 @@ func registerGitHubTools(srv *mcp.Server, d Deps) {
 			return nil, nil, err
 		}
 		var items []map[string]any
-		_ = json.Unmarshal([]byte(raw), &items)
+		if err := json.Unmarshal([]byte(raw), &items); err != nil {
+			return nil, nil, fmt.Errorf("解析 gh 输出 JSON 失败: %w", err)
+		}
 		if items == nil {
 			items = []map[string]any{}
 		}
@@ -141,7 +150,9 @@ func registerGitHubTools(srv *mcp.Server, d Deps) {
 			return nil, nil, err
 		}
 		var items []map[string]any
-		_ = json.Unmarshal([]byte(raw), &items)
+		if err := json.Unmarshal([]byte(raw), &items); err != nil {
+			return nil, nil, fmt.Errorf("解析 gh 输出 JSON 失败: %w", err)
+		}
 		if items == nil {
 			items = []map[string]any{}
 		}

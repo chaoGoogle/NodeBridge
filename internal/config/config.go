@@ -433,7 +433,7 @@ func Save(path string, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("序列化配置失败: %w", err)
 	}
-	return os.WriteFile(path, data, 0o600)
+	return writeAtomicFile(path, data, 0o600)
 }
 
 // ApplyDefaults 对缺省字段应用安全基线，并将相对路径解析为基于配置文件目录的绝对路径。
@@ -639,5 +639,43 @@ func validateListenAddr(field, addr string) error {
 	if host == "" {
 		return fmt.Errorf("%s 必须显式指定监听主机（例如 127.0.0.1），禁止隐式全网卡监听", field)
 	}
+	return nil
+}
+
+func writeAtomicFile(target string, data []byte, perm os.FileMode) error {
+	dir := filepath.Dir(target)
+	f, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if err := f.Chmod(perm); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, target); err != nil {
+		if wErr := os.WriteFile(target, data, perm); wErr != nil {
+			return wErr
+		}
+		return nil
+	}
+	cleanup = false
 	return nil
 }

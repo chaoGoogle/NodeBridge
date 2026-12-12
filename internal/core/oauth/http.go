@@ -353,6 +353,7 @@ func (s *Server) handleAuthorizeConfirm(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "尝试过于频繁，已触发防爆破限流，请 1 分钟后再试", http.StatusTooManyRequests)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32*1024)
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "表单格式无效", http.StatusBadRequest)
 		return
@@ -435,53 +436,74 @@ func (s *Server) handleAuthCodeGrant(w http.ResponseWriter, clientID, clientSecr
 	now := time.Now().UTC()
 	codeHash := sha256Hex(code)
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.cleanupEphemeralLocked(now)
+	var (
+		payload   map[string]any
+		errStatus int
+		errCode   string
+		errDesc   string
+	)
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.cleanupEphemeralLocked(now)
 
-	rec, ok := s.authCodes[codeHash]
-	if !ok || rec.Used || now.After(rec.ExpiresAt) {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "授权码无效、已使用或已过期")
-		return
-	}
-	// 单次消费：无论后续校验是否成功，立刻作废该授权码防重放
-	rec.Used = true
-	delete(s.authCodes, codeHash)
+		rec, ok := s.authCodes[codeHash]
+		if !ok || rec.Used || now.After(rec.ExpiresAt) {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "授权码无效、已使用或已过期"
+			return
+		}
+		// 单次消费：无论后续校验是否成功，立刻作废该授权码防重放
+		rec.Used = true
+		delete(s.authCodes, codeHash)
 
-	// OAuth 2.1 要求必须显式提供 client_id（表单/JSON 或 HTTP Basic Auth）
-	if clientID == "" {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_request", "缺少必需参数 client_id")
-		return
-	}
-	if rec.ClientID != clientID {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "client_id 与授权码不匹配")
-		return
-	}
-	cli, ok := s.clients[clientID]
-	if !ok || cli.Revoked {
-		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "客户端不存在或已撤销")
-		return
-	}
-	if err := verifyClientSecret(cli, clientSecret); err != nil {
-		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", err.Error())
-		return
-	}
-	// OAuth 2.1 §10.2 允许换码时省略回调地址；兼容客户端传入的非空值必须完全匹配。
-	if redirectURI != "" && redirectURI != rec.RedirectURI {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "redirect_uri 不匹配")
-		return
-	}
-	if !verifyPKCES256(verifier, rec.CodeChallenge) {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "PKCE S256 校验失败")
-		return
-	}
+		// OAuth 2.1 要求必须显式提供 client_id（表单/JSON 或 HTTP Basic Auth）
+		if clientID == "" {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_request", "缺少必需参数 client_id"
+			return
+		}
+		if rec.ClientID != clientID {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "client_id 与授权码不匹配"
+			return
+		}
+		cli, ok := s.clients[clientID]
+		if !ok || cli.Revoked {
+			errStatus, errCode, errDesc = http.StatusUnauthorized, "invalid_client", "客户端不存在或已撤销"
+			return
+		}
+		if err := verifyClientSecret(cli, clientSecret); err != nil {
+			errStatus, errCode, errDesc = http.StatusUnauthorized, "invalid_client", err.Error()
+			return
+		}
+		// OAuth 2.1 §10.2 允许换码时省略回调地址；兼容客户端传入的非空值必须完全匹配。
+		if redirectURI != "" && redirectURI != rec.RedirectURI {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "redirect_uri 不匹配"
+			return
+		}
+		if !verifyPKCES256(verifier, rec.CodeChallenge) {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "PKCE S256 校验失败"
+			return
+		}
 
-	familyID, err := randomHexToken("fam_", 8)
-	if err != nil {
-		writeOAuthError(w, http.StatusInternalServerError, "server_error", "生成令牌族失败")
+		familyID, err := randomHexToken("fam_", 8)
+		if err != nil {
+			errStatus, errCode, errDesc = http.StatusInternalServerError, "server_error", "生成令牌族失败"
+			return
+		}
+		var issueErr error
+		payload, issueErr = s.issueTokenPairLocked(cli, familyID, rec.Resource, rec.Scopes, rec.ReadOnly, rec.AllowedWorkspaces, now)
+		if issueErr != nil {
+			errStatus, errCode, errDesc = http.StatusInternalServerError, "server_error", issueErr.Error()
+			return
+		}
+	}()
+
+	if errStatus != 0 {
+		writeOAuthError(w, errStatus, errCode, errDesc)
 		return
 	}
-	s.issueTokenPairLocked(w, cli, familyID, rec.Resource, rec.Scopes, rec.ReadOnly, rec.AllowedWorkspaces, now)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, clientID, clientSecret string, params map[string]string) {
@@ -494,76 +516,94 @@ func (s *Server) handleRefreshTokenGrant(w http.ResponseWriter, clientID, client
 	now := time.Now().UTC()
 	rtHash := sha256Hex(rawRT)
 
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	var (
+		payload   map[string]any
+		errStatus int
+		errCode   string
+		errDesc   string
+	)
+	func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
 
-	rec, ok := s.refreshTokens[rtHash]
-	if !ok {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "refresh_token 无效或已吊销")
-		return
-	}
-
-	if clientID != "" && clientID != rec.ClientID {
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "client_id 与 refresh_token 不匹配")
-		return
-	}
-	cli, ok := s.clients[rec.ClientID]
-	if !ok {
-		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "客户端授权已撤销")
-		return
-	}
-	if err := verifyClientSecret(cli, clientSecret); err != nil {
-		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", err.Error())
-		return
-	}
-
-	// 重放检测：仅当已轮换的 Refresh Token 被重放时吊销该客户端令牌；主动注销（Revoked && !Rotated）只拒绝本次请求不误杀重新授权的新会话
-	if rec.Rotated {
-		s.revokeClientTokensLocked(rec.ClientID, now)
-		if !cli.Revoked {
-			cli.Revoked = true
-			cli.RevokedAt = now
+		rec, ok := s.refreshTokens[rtHash]
+		if !ok {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "refresh_token 无效或已吊销"
+			return
 		}
-		_ = s.saveStateLocked()
-		s.broadcastLocked(Event{Type: "oauth_clients_updated", Payload: s.listClientsLocked(now)})
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "检测到已轮换 Refresh Token 重放，已自动吊销该客户端全部令牌")
-		return
-	}
-	if rec.Revoked || cli.Revoked {
-		writeOAuthError(w, http.StatusUnauthorized, "invalid_client", "客户端授权或刷新令牌已撤销")
-		return
-	}
 
-	if now.After(rec.ExpiresAt) {
-		delete(s.refreshTokens, rtHash)
-		_ = s.saveStateLocked()
-		writeOAuthError(w, http.StatusBadRequest, "invalid_grant", "refresh_token 已过期，请重新授权")
+		if clientID != "" && clientID != rec.ClientID {
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "client_id 与 refresh_token 不匹配"
+			return
+		}
+		cli, ok := s.clients[rec.ClientID]
+		if !ok {
+			errStatus, errCode, errDesc = http.StatusUnauthorized, "invalid_client", "客户端授权已撤销"
+			return
+		}
+		if err := verifyClientSecret(cli, clientSecret); err != nil {
+			errStatus, errCode, errDesc = http.StatusUnauthorized, "invalid_client", err.Error()
+			return
+		}
+
+		// 重放检测：仅当已轮换的 Refresh Token 被重放时吊销该客户端令牌；主动注销（Revoked && !Rotated）只拒绝本次请求不误杀重新授权的新会话
+		if rec.Rotated {
+			s.revokeClientTokensLocked(rec.ClientID, now)
+			if !cli.Revoked {
+				cli.Revoked = true
+				cli.RevokedAt = now
+			}
+			_ = s.saveStateLocked()
+			s.broadcastLocked(Event{Type: "oauth_clients_updated", Payload: s.listClientsLocked(now)})
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "检测到已轮换 Refresh Token 重放，已自动吊销该客户端全部令牌"
+			return
+		}
+		if rec.Revoked || cli.Revoked {
+			errStatus, errCode, errDesc = http.StatusUnauthorized, "invalid_client", "客户端授权或刷新令牌已撤销"
+			return
+		}
+
+		if now.After(rec.ExpiresAt) {
+			delete(s.refreshTokens, rtHash)
+			_ = s.saveStateLocked()
+			errStatus, errCode, errDesc = http.StatusBadRequest, "invalid_grant", "refresh_token 已过期，请重新授权"
+			return
+		}
+
+		// 标记旧 Refresh Token 为已轮换（保留记录以便后续检测重放攻击）
+		rec.Rotated = true
+		var issueErr error
+		payload, issueErr = s.issueTokenPairLocked(cli, rec.FamilyID, rec.Resource, rec.Scopes, rec.ReadOnly, rec.AllowedWorkspaces, now)
+		if issueErr != nil {
+			errStatus, errCode, errDesc = http.StatusInternalServerError, "server_error", issueErr.Error()
+			return
+		}
+	}()
+
+	if errStatus != 0 {
+		writeOAuthError(w, errStatus, errCode, errDesc)
 		return
 	}
-
-	// 标记旧 Refresh Token 为已轮换（保留记录以便后续检测重放攻击）
-	rec.Rotated = true
-	s.issueTokenPairLocked(w, cli, rec.FamilyID, rec.Resource, rec.Scopes, rec.ReadOnly, rec.AllowedWorkspaces, now)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Pragma", "no-cache")
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func (s *Server) issueTokenPairLocked(
-	w http.ResponseWriter,
 	cli *Client,
 	familyID, resource string,
 	scopes []string,
 	readOnly bool,
 	allowedWorkspaces []string,
 	now time.Time,
-) {
+) (map[string]any, error) {
 	rawAT, err := randomHexToken("nb_at_", 24)
 	if err != nil {
-		writeOAuthError(w, http.StatusInternalServerError, "server_error", "签发 Access Token 失败")
-		return
+		return nil, errors.New("签发 Access Token 失败")
 	}
 	rawRT, err := randomHexToken("nb_rt_", 24)
 	if err != nil {
-		writeOAuthError(w, http.StatusInternalServerError, "server_error", "签发 Refresh Token 失败")
-		return
+		return nil, errors.New("签发 Refresh Token 失败")
 	}
 
 	atTTL := time.Duration(s.cfg.AccessTokenTTLSeconds) * time.Second
@@ -597,15 +637,13 @@ func (s *Server) issueTokenPairLocked(
 	_ = s.saveStateLocked()
 	s.broadcastLocked(Event{Type: "oauth_clients_updated", Payload: s.listClientsLocked(now)})
 
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Pragma", "no-cache")
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"access_token":  rawAT,
 		"token_type":    "Bearer",
 		"expires_in":    s.cfg.AccessTokenTTLSeconds,
 		"refresh_token": rawRT,
 		"scope":         strings.Join(scopes, " "),
-	})
+	}, nil
 }
 
 func (s *Server) handleRevoke(w http.ResponseWriter, r *http.Request) {
@@ -775,6 +813,7 @@ func parseTokenParams(r *http.Request) map[string]string {
 		}
 		return out
 	}
+	r.Body = http.MaxBytesReader(nil, r.Body, 32*1024)
 	_ = r.ParseForm()
 	for k, vals := range r.Form {
 		if len(vals) > 0 {
@@ -833,10 +872,11 @@ func clientIP(r *http.Request) string {
 
 // ipRateLimiter 实现简单的按 IP 滑动窗口速率限制器，防公网 OAuth 接口爆破并定期清理过期桶防内存泄漏。
 type ipRateLimiter struct {
-	mu      sync.Mutex
-	limit   int
-	window  time.Duration
-	entries map[string][]time.Time
+	mu          sync.Mutex
+	limit       int
+	window      time.Duration
+	lastCleanup time.Time
+	entries     map[string][]time.Time
 }
 
 func newIPRateLimiter(limit int, window time.Duration) *ipRateLimiter {
@@ -860,7 +900,9 @@ func (l *ipRateLimiter) allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if len(l.entries) > 256 {
+	// 节流清理：仅在距上次清理超过 window/2 或达到硬上限时才全量扫描，避免高基数 IP 下的 O(N^2) CPU 抖动
+	if len(l.entries) > 256 && (now.Sub(l.lastCleanup) >= l.window/2 || len(l.entries) > 4096) {
+		l.lastCleanup = now
 		for k, times := range l.entries {
 			alive := times[:0]
 			for _, ts := range times {
@@ -872,6 +914,12 @@ func (l *ipRateLimiter) allow(ip string) bool {
 				delete(l.entries, k)
 			} else {
 				l.entries[k] = alive
+			}
+		}
+		// 若极端攻击下活跃 IP 仍超过硬上限，拒绝未知新 IP 以防内存耗尽
+		if len(l.entries) > 4096 {
+			if _, exists := l.entries[ip]; !exists {
+				return false
 			}
 		}
 	}

@@ -34,12 +34,12 @@ import (
 	"nodebridge/internal/core/workflow"
 	"nodebridge/internal/mcpserver"
 	"nodebridge/internal/mcpserver/tools"
-	"nodebridge/internal/plugin"
 	"nodebridge/internal/platform/capability"
 	"nodebridge/internal/platform/filesystem"
 	"nodebridge/internal/platform/git"
 	"nodebridge/internal/platform/process"
 	"nodebridge/internal/platform/service"
+	"nodebridge/internal/plugin"
 	"nodebridge/internal/transport/relay"
 )
 
@@ -484,6 +484,7 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 	if err != nil {
 		return err
 	}
+	defer auditLog.Close()
 	fsMgr, err := filesystem.NewManager(cfg.Workspaces, cfg.Security.GlobalDenyGlobs)
 	if err != nil {
 		return err
@@ -1301,7 +1302,10 @@ func callAdminAPI(cfgPath, method, path string, body any) ([]byte, error) {
 	}
 	defer resp.Body.Close()
 
-	respBytes, _ := io.ReadAll(resp.Body)
+	respBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if readErr != nil {
+		return nil, fmt.Errorf("读取管理 API 响应失败: %w", readErr)
+	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("管理 API 返回 HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
 	}

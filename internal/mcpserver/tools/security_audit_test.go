@@ -4,22 +4,38 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestValidateReadOnlySQLBlocksMutatingPragma(t *testing.T) {
-	if _, err := validateReadOnlySQL("SELECT 1"); err != nil {
-		t.Fatalf("valid SELECT failed: %v", err)
+	valid := []string{
+		"SELECT 1",
+		"SELECT * FROM users;",
+		"WITH cte AS (SELECT 1) SELECT * FROM cte",
+		"PRAGMA table_info(users)",
+		"EXPLAIN QUERY PLAN SELECT 1",
 	}
-	if _, err := validateReadOnlySQL("PRAGMA table_info(users)"); err != nil {
-		t.Fatalf("read-only PRAGMA failed: %v", err)
+	for _, sql := range valid {
+		if _, err := validateReadOnlySQL(sql); err != nil {
+			t.Fatalf("valid SQL %q failed: %v", sql, err)
+		}
 	}
-	if _, err := validateReadOnlySQL("PRAGMA journal_mode = WAL"); err == nil {
-		t.Fatal("expected mutating PRAGMA with '=' to be rejected")
+
+	invalid := []string{
+		"",
+		"   ;  ",
+		"PRAGMA journal_mode = WAL",
+		"SELECT 1; DROP TABLE users",
+		"DELETE FROM users",
+		"INSERT INTO users VALUES (1)",
+		"ATTACH DATABASE 'x.db' AS x",
 	}
-	if _, err := validateReadOnlySQL("SELECT 1; DROP TABLE users"); err == nil {
-		t.Fatal("expected multi-statement SQL to be rejected")
+	for _, sql := range invalid {
+		if _, err := validateReadOnlySQL(sql); err == nil {
+			t.Fatalf("expected invalid SQL %q to be rejected", sql)
+		}
 	}
 }
 
@@ -32,8 +48,13 @@ func TestQuerySQLiteReadOnlyURIInjectionAndRedaction(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	// Filename containing '?' and '#' that previously injected ?mode=rw# into SQLite URI
-	dbPath := filepath.Join(dir, "evil?mode=rw#.db")
+	// Windows NTFS forbids '?' in filenames, so test '#' fragment injection on Windows
+	// and both '?' query and '#' fragment injection on Unix.
+	fileName := "evil?mode=rw#.db"
+	if runtime.GOOS == "windows" {
+		fileName = "evil#mode=rw.db"
+	}
+	dbPath := filepath.Join(dir, fileName)
 	initScript := `
 import sqlite3, sys
 conn = sqlite3.connect(sys.argv[1])
@@ -63,7 +84,8 @@ func TestLimitedBufferCap(t *testing.T) {
 	lb := &limitedBuffer{max: 8}
 	_, _ = lb.Write([]byte("12345"))
 	_, _ = lb.Write([]byte("67890"))
-	if !lb.overflow || lb.String() != "12345678" {
+	_, _ = lb.Write([]byte("extra"))
+	if !lb.overflow || lb.String() != "12345678" || string(lb.Bytes()) != "12345678" {
 		t.Fatalf("unexpected limitedBuffer state: overflow=%v content=%q", lb.overflow, lb.String())
 	}
 }

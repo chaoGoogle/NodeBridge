@@ -112,11 +112,11 @@ func querySQLiteReadOnly(ctx context.Context, dbPath, sqlText string, maxRows in
 	}
 	pyScript := `
 import json, os, sqlite3, sys
-from urllib.parse import quote
+from pathlib import Path
 db_path = os.environ["NB_DB_PATH"]
 sql_text = os.environ["NB_DB_SQL"]
 max_rows = int(os.environ["NB_DB_MAX_ROWS"])
-uri = "file:" + quote(db_path.replace("\\", "/"), safe="/:") + "?mode=ro"
+uri = Path(db_path).resolve().as_uri() + "?mode=ro"
 conn = sqlite3.connect(uri, uri=True, timeout=5)
 try:
     conn.execute("PRAGMA query_only = ON")

@@ -1,0 +1,151 @@
+package admin
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"nodebridge/internal/config"
+	"nodebridge/internal/core/approval"
+	"nodebridge/internal/core/audit"
+	"nodebridge/internal/core/policy"
+	"nodebridge/internal/core/store"
+	"nodebridge/internal/core/task"
+	"nodebridge/internal/platform/capability"
+	"nodebridge/internal/platform/filesystem"
+	"nodebridge/internal/transport/relay"
+)
+
+func newTestAdminServer(t *testing.T) (*Server, *approval.Broker, *httptest.Server) {
+	t.Helper()
+	wsDir := t.TempDir()
+	dataDir := t.TempDir()
+
+	cfg, err := config.DefaultConfig(wsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsMgr, err := filesystem.NewManager(cfg.Workspaces, cfg.Security.GlobalDenyGlobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policyEng := policy.NewEngine(cfg.Security)
+	broker := approval.NewBroker(0, 30, nil)
+	taskMgr, err := task.NewManager(nil, task.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	auditLog, err := audit.NewLogger(dataDir, 5, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = auditLog.Close() })
+
+	srv := NewServer("admin-secret-token", "127.0.0.1:0", broker, taskMgr, auditLog, fsMgr, capability.Detect(), relay.DisabledConnector{})
+	srv.AttachSecurityControl(policyEng, dataDir, store.SecurityMode{})
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return srv, broker, ts
+}
+
+func doAdminReq(t *testing.T, method, url, token, body string) *http.Response {
+	t.Helper()
+	var r *bytes.Reader
+	if body != "" {
+		r = bytes.NewReader([]byte(body))
+	} else {
+		r = bytes.NewReader(nil)
+	}
+	req, err := http.NewRequest(method, url, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s failed: %v", method, url, err)
+	}
+	return resp
+}
+
+func TestAdminStateKillSwitchAndGrantsAPI(t *testing.T) {
+	_, broker, ts := newTestAdminServer(t)
+
+	// 1. Unauthorized request -> 401
+	resp := doAdminReq(t, http.MethodGet, ts.URL+"/api/state", "", "")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 without token, got %d", resp.StatusCode)
+	}
+
+	// 2. GET /api/state -> 200
+	resp = doAdminReq(t, http.MethodGet, ts.URL+"/api/state", "admin-secret-token", "")
+	var state map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&state); err != nil {
+		resp.Body.Close()
+		t.Fatalf("decode /api/state: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/api/state expected 200, got %d", resp.StatusCode)
+	}
+	if _, ok := state["workspaces"]; !ok {
+		t.Fatalf("expected workspaces field in /api/state: %v", state)
+	}
+
+	// 3. Pause -> Resume -> Kill-All
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/kill-switch/pause", "admin-secret-token", `{"reason":"maintenance"}`)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !broker.IsPaused().Paused {
+		t.Fatalf("pause failed: status=%d paused=%v", resp.StatusCode, broker.IsPaused().Paused)
+	}
+
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/kill-switch/resume", "admin-secret-token", `{}`)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || broker.IsPaused().Paused {
+		t.Fatalf("resume failed: status=%d paused=%v", resp.StatusCode, broker.IsPaused().Paused)
+	}
+
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/kill-switch/kill-all", "admin-secret-token", `{"reason":"emergency"}`)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !broker.IsPaused().Paused {
+		t.Fatalf("kill-all failed: status=%d paused=%v", resp.StatusCode, broker.IsPaused().Paused)
+	}
+
+	// 4. Revoke grants
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/grants/revoke", "admin-secret-token", `{}`)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("grants revoke expected 200, got %d", resp.StatusCode)
+	}
+
+	// 5. Unknown approval ID -> 400/404 (non-200)
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/approvals/nonexistent-id/approve", "admin-secret-token", `{}`)
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		t.Fatalf("expected non-200 for nonexistent approval")
+	}
+
+	// 6. Oversized POST body (>64KB) is capped by MaxBytesReader and does not store 70KB reason
+	hugeBody := `{"reason":"` + strings.Repeat("a", 70*1024) + `"}`
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/kill-switch/pause", "admin-secret-token", hugeBody)
+	resp.Body.Close()
+	if len(broker.IsPaused().Reason) > 1024 {
+		t.Fatalf("expected MaxBytesReader to cap oversized reason, got len=%d", len(broker.IsPaused().Reason))
+	}
+
+	// 7. Relay disconnect on DisabledConnector returns clean response
+	resp = doAdminReq(t, http.MethodPost, ts.URL+"/api/relay/disconnect", "admin-secret-token", `{"reason":"test"}`)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("relay disconnect expected 200, got %d", resp.StatusCode)
+	}
+}

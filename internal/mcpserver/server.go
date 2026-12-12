@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -230,6 +231,34 @@ func NewHTTPHandler(srv *mcp.Server, cfg GatewayConfig) http.Handler {
 				return
 			}
 			r = r.WithContext(session.WithPrincipal(r.Context(), principal))
+		}
+
+		// 4. 规范化 Content-Type / Accept 媒体类型参数：
+		// go-sdk v1.4.1 的 StreamableHTTPHandler 使用精确字符串判等 `contentType != "application/json"`，
+		// 会误杀标准 RFC 9110 合法的 `application/json; charset=utf-8`（返回 415）或带 q 参数的 Accept 头。
+		if r.Method == http.MethodPost {
+			if rawCT := strings.TrimSpace(r.Header.Get("Content-Type")); rawCT != "" {
+				if mediaType, _, err := mime.ParseMediaType(rawCT); err == nil && strings.EqualFold(mediaType, "application/json") {
+					r.Header.Set("Content-Type", "application/json")
+				}
+			}
+		}
+		if rawAccepts := r.Header.Values("Accept"); len(rawAccepts) > 0 {
+			joined := strings.Join(rawAccepts, ",")
+			if strings.Contains(joined, ";") {
+				parts := strings.Split(joined, ",")
+				cleaned := make([]string, 0, len(parts))
+				for _, p := range parts {
+					if mt, _, err := mime.ParseMediaType(p); err == nil && mt != "" {
+						cleaned = append(cleaned, strings.ToLower(mt))
+					} else if trimmed := strings.TrimSpace(p); trimmed != "" {
+						cleaned = append(cleaned, trimmed)
+					}
+				}
+				if len(cleaned) > 0 {
+					r.Header.Set("Accept", strings.Join(cleaned, ", "))
+				}
+			}
 		}
 
 		streamHandler.ServeHTTP(w, r)

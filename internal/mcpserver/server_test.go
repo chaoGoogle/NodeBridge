@@ -167,3 +167,27 @@ func TestHTTPHandlerHealthzHostOriginAndAuth(t *testing.T) {
 		t.Fatalf("disconnected relay expected 200 on /healthz, got %d", rec.Code)
 	}
 }
+
+func TestHTTPHandlerNormalizesContentTypeAndAccept(t *testing.T) {
+	srv := NewMCPServer("1.2.3", tools.Deps{})
+	auth := session.NewBearerTokenAuthProvider("secret-local-token")
+	h := NewHTTPHandler(srv, GatewayConfig{
+		AuthProvider: auth,
+		Version:      "1.2.3",
+	})
+
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0"}}}`
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/mcp", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer secret-local-token")
+	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	req.Header.Set("Accept", "application/json; q=1.0, text/event-stream; q=0.9")
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusUnsupportedMediaType || rec.Code == http.StatusBadRequest {
+		t.Fatalf("expected Content-Type with charset and Accept with q-values to be accepted, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for MCP initialize, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

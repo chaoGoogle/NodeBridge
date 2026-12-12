@@ -5,5 +5,5 @@ if not exist "%~dp0nodebridge.exe" (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\build.ps1" -Launch
     exit /b %errorlevel%
 )
-start "" /b wscript.exe "%~dp0start-ui.vbs"
+start "" "%~dp0nodebridge.exe" ui
 exit /b 0

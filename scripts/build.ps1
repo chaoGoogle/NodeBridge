@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     NodeBridge 一键自动构建脚本（Windows PowerShell）
 .DESCRIPTION
@@ -99,10 +99,10 @@ if ($Launch) {
     if ($LASTEXITCODE -eq 0) {
         Write-Host "[OK] 后台服务已恢复运行。" -ForegroundColor Green
     } else {
-        Write-Host "[提示] 后台服务未通过计划任务恢复，如需启动请双击 nodebridge.exe 或 start-ui.vbs。" -ForegroundColor Yellow
+        Write-Host "[提示] 后台服务未通过计划任务恢复，如需启动请双击 nodebridge.exe 或 start-ui.bat。" -ForegroundColor Yellow
     }
 }
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  构建完成！双击 nodebridge.exe 或 start-ui.vbs 即可无黑窗打开图形界面。" -ForegroundColor Green
+Write-Host "  构建完成！双击 nodebridge.exe 或 start-ui.bat 即可无黑窗打开图形界面。" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Cyan

@@ -95,6 +95,7 @@ func TestStageTwoRemoteOAuthAndHybridApprovalE2E(t *testing.T) {
 	}
 	taskStore, _ := store.NewJSONFileTaskStore(dataDir)
 	auditLog, _ := audit.NewLogger(dataDir, 10, 5)
+	t.Cleanup(func() { _ = auditLog.Close() })
 	fsMgr, err := filesystem.NewManager(cfg.Workspaces, cfg.Security.GlobalDenyGlobs)
 	if err != nil {
 		t.Fatal(err)

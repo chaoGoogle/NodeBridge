@@ -23,6 +23,7 @@ func TestLoggerRecentRingIntegrity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = logger.Close() })
 	for i := 0; i < 250; i++ {
 		if err := logger.Record(Event{Tool: fmt.Sprintf("tool.%d", i), Decision: "ALLOW", Status: "SUCCEEDED"}); err != nil {
 			t.Fatal(err)

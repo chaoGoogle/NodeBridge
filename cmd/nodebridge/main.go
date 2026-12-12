@@ -484,6 +484,7 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 	if err != nil {
 		return err
 	}
+	defer auditLog.Close()
 	fsMgr, err := filesystem.NewManager(cfg.Workspaces, cfg.Security.GlobalDenyGlobs)
 	if err != nil {
 		return err

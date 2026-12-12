@@ -46,6 +46,7 @@ func BenchmarkLoggerRecord(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	b.Cleanup(func() { _ = logger.Close() })
 	ev := Event{
 		SessionID:   "sess_bench",
 		Tool:        "workspace.read",

@@ -36,6 +36,8 @@ type Event struct {
 type Logger struct {
 	mu          sync.Mutex
 	filePath    string
+	file        *os.File
+	fileSize    int64
 	maxSize     int64
 	maxBackups  int
 	recentLimit int
@@ -246,18 +248,17 @@ func (l *Logger) Record(ev Event) error {
 		return err
 	}
 
-	f, err := os.OpenFile(l.filePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return fmt.Errorf("打开审计日志文件失败: %w", err)
+	if err := l.ensureFileLocked(); err != nil {
+		return err
 	}
-	_, writeErr := f.Write(line)
-	closeErr := f.Close()
+	n, writeErr := l.file.Write(line)
 	if writeErr != nil {
+		_ = l.file.Close()
+		l.file = nil
+		l.fileSize = 0
 		return fmt.Errorf("写入审计日志失败: %w", writeErr)
 	}
-	if closeErr != nil {
-		return fmt.Errorf("关闭审计日志文件失败: %w", closeErr)
-	}
+	l.fileSize += int64(n)
 
 	if len(l.recent) < l.recentLimit {
 		l.recent = append(l.recent, ev)
@@ -312,16 +313,58 @@ func (l *Logger) FilePath() string {
 	return l.filePath
 }
 
-func (l *Logger) rotateIfNeededLocked(incoming int64) error {
-	info, err := os.Stat(l.filePath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if info.Size()+incoming <= l.maxSize {
+// Close 关闭底层持久审计日志文件句柄。
+func (l *Logger) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.file == nil {
 		return nil
+	}
+	err := l.file.Close()
+	l.file = nil
+	l.fileSize = 0
+	return err
+}
+
+func (l *Logger) ensureFileLocked() error {
+	if l.file != nil {
+		return nil
+	}
+	f, err := os.OpenFile(l.filePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return fmt.Errorf("打开审计日志文件失败: %w", err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return fmt.Errorf("读取审计日志文件信息失败: %w", err)
+	}
+	l.file = f
+	l.fileSize = info.Size()
+	return nil
+}
+
+func (l *Logger) rotateIfNeededLocked(incoming int64) error {
+	var currentSize int64
+	if l.file != nil {
+		currentSize = l.fileSize
+	} else {
+		info, err := os.Stat(l.filePath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		currentSize = info.Size()
+	}
+	if currentSize+incoming <= l.maxSize {
+		return nil
+	}
+	if l.file != nil {
+		_ = l.file.Close()
+		l.file = nil
+		l.fileSize = 0
 	}
 	// 轮转现有备份：audit.jsonl.N-1 -> audit.jsonl.N
 	for i := l.maxBackups - 1; i >= 1; i-- {

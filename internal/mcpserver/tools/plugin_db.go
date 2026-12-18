@@ -14,8 +14,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/platform/process"
+	"qshan/internal/core/audit"
+	"qshan/internal/platform/process"
 )
 
 type DBQueryInput struct {

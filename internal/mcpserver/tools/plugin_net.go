@@ -14,7 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/audit"
+	"qshan/internal/core/audit"
 )
 
 type NetPortCheckInput struct {

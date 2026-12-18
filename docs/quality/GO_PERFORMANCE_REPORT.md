@@ -1,4 +1,4 @@
-# NodeBridge Go 性能专项深度分析报告
+# qshan Go 性能专项深度分析报告
 
 ## 1. CPU & 内存 Profile 热点定位
 优化前通过 `go tool pprof` 采集 CPU 与内存分配 Profile：

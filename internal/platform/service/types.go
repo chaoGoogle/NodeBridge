@@ -1,4 +1,4 @@
-// Package service 提供跨平台（Windows / Linux / macOS）的 NodeBridge 开机自启动与系统守护进程管理能力。
+// Package service 提供跨平台（Windows / Linux / macOS）的 qshan 开机自启动与系统守护进程管理能力。
 package service
 
 import (
@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 // Scope 表示自启动守护进程的安装作用域。
@@ -29,7 +29,7 @@ const (
 
 const (
 	// DefaultServiceName 是默认注册的守护服务名称。
-	DefaultServiceName = "nodebridge"
+	DefaultServiceName = "qshan"
 	// ServiceSubDir 是 data_dir 下存放服务元数据与受限环境变量文件的子目录。
 	ServiceSubDir = "service"
 	// LogsSubDir 是 data_dir 下存放守护进程日志的子目录。
@@ -84,7 +84,7 @@ type ControlOptions struct {
 	WaitStoppedFn func(timeout time.Duration) bool
 }
 
-// Status 描述本机 NodeBridge 开机自启动与守护进程的综合状态。
+// Status 描述本机 qshan 开机自启动与守护进程的综合状态。
 type Status struct {
 	ServiceName      string   `json:"service_name"`
 	Platform         string   `json:"platform"`
@@ -237,7 +237,7 @@ func ValidateExecutablePath(exePath string) (string, error) {
 		return "", fmt.Errorf("可执行文件路径不能是目录: %s", absExe)
 	}
 	if isTemporaryBuildPath(absExe) {
-		return "", fmt.Errorf("检测到当前可执行文件位于临时编译目录 (%s)，请先执行 `go build -o nodebridge%s ./cmd/nodebridge` 编译固定二进制后再安装开机自启动",
+		return "", fmt.Errorf("检测到当前可执行文件位于临时编译目录 (%s)，请先执行 `go build -o qshan%s ./cmd/qshan` 编译固定二进制后再安装开机自启动",
 			absExe, exeExtension())
 	}
 	return absExe, nil
@@ -286,7 +286,7 @@ func ValidateRelayModeForAutostart(relayMode string, allowQuick bool) ([]string,
 	}
 }
 
-// BuildDaemonArgs 构造供系统守护管理器调用的 nodebridge daemon 标准参数数组（携带 --managed 防止递归交接）。
+// BuildDaemonArgs 构造供系统守护管理器调用的 qshan daemon 标准参数数组（携带 --managed 防止递归交接）。
 func BuildDaemonArgs(opts InstallOptions) []string {
 	args := []string{
 		"daemon",
@@ -307,13 +307,13 @@ func BuildDaemonArgs(opts InstallOptions) []string {
 
 // BuildInstallHint 为指定配置路径生成一条可直接复制执行的安装建议命令。
 func BuildInstallHint(cfgPath string) string {
-	bin := "./nodebridge"
+	bin := "./qshan"
 	if runtime.GOOS == "windows" {
-		bin = `.\nodebridge.exe`
+		bin = `.\qshan.exe`
 	}
 	cfg := strings.TrimSpace(cfgPath)
 	if cfg == "" {
-		cfg = "nodebridge.yaml"
+		cfg = "qshan.yaml"
 	}
 	if strings.ContainsAny(cfg, " \t") {
 		cfg = `"` + cfg + `"`

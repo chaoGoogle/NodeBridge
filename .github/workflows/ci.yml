@@ -56,5 +56,5 @@ jobs:
       - name: Run Unit & E2E Tests
         run: go test -race -v ./...
 
-      - name: Build nodebridge Binary
-        run: go build -o nodebridge_bin ./cmd/nodebridge
+      - name: Build qshan Binary
+        run: go build -o qshan_bin ./cmd/qshan

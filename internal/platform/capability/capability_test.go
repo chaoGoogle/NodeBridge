@@ -3,7 +3,7 @@ package capability
 import (
 	"testing"
 
-	"nodebridge/internal/platform/process"
+	"qshan/internal/platform/process"
 )
 
 func TestVersionBannerOmitsHostDiagnostics(t *testing.T) {

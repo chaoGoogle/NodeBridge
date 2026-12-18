@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 func makePKCE(verifier string) string {

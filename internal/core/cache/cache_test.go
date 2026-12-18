@@ -102,3 +102,25 @@ func TestCacheConcurrentAccess(t *testing.T) {
 		t.Fatalf("entries exceeded maxEntries: %d", c.Stats().Entries)
 	}
 }
+
+func TestCacheOnChangeFiresOnSetAndHit(t *testing.T) {
+	var actions []string
+	c := New(16, func(eventType string, payload any) {
+		if eventType != "cache_updated" {
+			return
+		}
+		if m, ok := payload.(map[string]any); ok {
+			if act, ok := m["action"].(string); ok {
+				actions = append(actions, act)
+			}
+		}
+	})
+
+	c.Set("default", "k1", "v1", time.Minute)
+	if _, ok := c.Get("k1"); !ok {
+		t.Fatal("expected hit on k1")
+	}
+	if len(actions) != 2 || actions[0] != "set" || actions[1] != "hit" {
+		t.Fatalf("expected [set hit] callbacks, got %v", actions)
+	}
+}

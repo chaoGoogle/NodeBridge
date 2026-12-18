@@ -64,11 +64,11 @@ func (c *Cache) Get(key string) (any, bool) {
 	}
 	now := time.Now()
 	c.mu.Lock()
-	defer c.mu.Unlock()
 
 	elem, ok := c.items[key]
 	if !ok {
 		c.misses++
+		c.mu.Unlock()
 		return nil, false
 	}
 	ent := elem.Value.(*cacheEntry)
@@ -77,11 +77,23 @@ func (c *Cache) Get(key string) (any, bool) {
 		c.misses++
 		c.evictions++
 		c.updatedAt = now
+		cb := c.onChange
+		c.mu.Unlock()
+		if cb != nil {
+			cb("cache_updated", map[string]any{"action": "expire", "key": key})
+		}
 		return nil, false
 	}
 	c.lru.MoveToFront(elem)
 	c.hits++
-	return ent.value, true
+	val := ent.value
+	cb := c.onChange
+	c.mu.Unlock()
+
+	if cb != nil {
+		cb("cache_updated", map[string]any{"action": "hit", "key": key})
+	}
+	return val, true
 }
 
 // Set 写入缓存条目；ttl <= 0 时默认使用 30 秒。
@@ -96,7 +108,6 @@ func (c *Cache) Set(namespace, key string, value any, ttl time.Duration) {
 	exp := now.Add(ttl)
 
 	c.mu.Lock()
-	defer c.mu.Unlock()
 
 	if elem, ok := c.items[key]; ok {
 		ent := elem.Value.(*cacheEntry)
@@ -105,6 +116,11 @@ func (c *Cache) Set(namespace, key string, value any, ttl time.Duration) {
 		ent.expiresAt = exp
 		c.lru.MoveToFront(elem)
 		c.updatedAt = now
+		cb := c.onChange
+		c.mu.Unlock()
+		if cb != nil {
+			cb("cache_updated", map[string]any{"action": "set", "namespace": namespace})
+		}
 		return
 	}
 
@@ -125,6 +141,12 @@ func (c *Cache) Set(namespace, key string, value any, ttl time.Duration) {
 		}
 		c.removeElementLocked(oldest)
 		c.evictions++
+	}
+	cb := c.onChange
+	c.mu.Unlock()
+
+	if cb != nil {
+		cb("cache_updated", map[string]any{"action": "set", "namespace": namespace})
 	}
 }
 

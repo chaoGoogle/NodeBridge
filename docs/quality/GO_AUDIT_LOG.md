@@ -1,4 +1,4 @@
-# NodeBridge 100 轮审查执行日志
+# qshan 100 轮审查执行日志
 
 - **第 1—10 轮（架构与基线）**：完成 20 个包、28,207 行代码全景扫描；确认零 CGo、无循环依赖、`windows/amd64` 与 `darwin/arm64` 构建正常；识别 9 个未 `gofmt` 文件及 5 个 0% 覆盖率包。
 - **第 11—20 轮（Go 规范与错误处理）**：执行全仓 `gofmt -w .`；排查 UTF-8 字节截断缺陷（`audit.go`、`plugin_docker.go`、`plugin_net.go`）；清理冗余 `strings.ToLower(hex.EncodeToString(...))`。

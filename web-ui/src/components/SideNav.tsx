@@ -73,6 +73,9 @@ export const SideNav = memo(function SideNav({
     cache && typeof cache.hit_rate === 'number' ? `${Math.round(cache.hit_rate)}%` : '0%'
   const entriesCount = cache?.entries ?? 0
   const maxEntries = cache?.max_entries ?? 512
+  const hitsCount = cache?.hits ?? 0
+  const missesCount = cache?.misses ?? 0
+  const invalidationsCount = cache?.invalidations ?? 0
 
   return (
     <aside className="hidden md:flex w-[190px] shrink-0 flex-col min-h-0">
@@ -137,8 +140,14 @@ export const SideNav = memo(function SideNav({
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--muted-foreground)] font-mono">
             <span>条目 {entriesCount}/{maxEntries}</span>
-            <span>命中 {cache?.hits ?? 0}</span>
+            <span>命中 {hitsCount}</span>
           </div>
+          {(missesCount > 0 || invalidationsCount > 0) && (
+            <div className="mt-0.5 flex items-center justify-between text-[10px] text-[var(--muted-foreground)]/80 font-mono">
+              <span>未命中 {missesCount}</span>
+              <span>失效 {invalidationsCount}</span>
+            </div>
+          )}
           <div className="mt-2">
             <GlassButton
               size="sm"

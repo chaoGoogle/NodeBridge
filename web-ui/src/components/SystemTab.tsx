@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Cloud, FileText, Power, RefreshCw, Rocket, Server, Trash2, XCircle } from 'lucide-react'
 import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import type { AdminState, SetupCheckResult } from '@/types'
 
@@ -33,6 +34,7 @@ export const SystemTab = memo(function SystemTab({
   const [tunnelToken, setTunnelToken] = useState('')
   const [restartAfter, setRestartAfter] = useState(true)
   const [hasSavedToken, setHasSavedToken] = useState(false)
+  const [confirmSvcAction, setConfirmSvcAction] = useState<'stop' | 'uninstall' | null>(null)
   const userEditedRef = useRef(false)
 
   const auto = state.autostart
@@ -49,28 +51,36 @@ export const SystemTab = memo(function SystemTab({
   }, [state.relay?.mode, state.relay?.public_url])
 
   const handleLoadLogs = async () => {
-    const txt = await onLoadLogs()
-    setLogs(txt || '(暂无日志输出)')
+    try {
+      const txt = await onLoadLogs()
+      setLogs(txt || '(暂无日志输出)')
+    } catch (err: any) {
+      toast.error(err?.message || '拉取服务日志失败')
+    }
   }
 
   const handleCheck = async () => {
-    const res = await onSetupCheck()
-    setCheckResult(res)
-    const cfg = res?.current_config
-    if (cfg) {
-      setHasSavedToken(Boolean(cfg.has_tunnel_token))
-      if (!userEditedRef.current) {
-        if (
-          cfg.relay_mode === 'cloudflared_quick' ||
-          cfg.relay_mode === 'cloudflared_named' ||
-          cfg.relay_mode === 'external'
-        ) {
-          setRelayMode(cfg.relay_mode)
-        }
-        if (cfg.public_url) {
-          setPublicURL(cfg.public_url.replace(/\/mcp\/?$/, ''))
+    try {
+      const res = await onSetupCheck()
+      setCheckResult(res)
+      const cfg = res?.current_config
+      if (cfg) {
+        setHasSavedToken(Boolean(cfg.has_tunnel_token))
+        if (!userEditedRef.current) {
+          if (
+            cfg.relay_mode === 'cloudflared_quick' ||
+            cfg.relay_mode === 'cloudflared_named' ||
+            cfg.relay_mode === 'external'
+          ) {
+            setRelayMode(cfg.relay_mode)
+          }
+          if (cfg.public_url) {
+            setPublicURL(cfg.public_url.replace(/\/mcp\/?$/, ''))
+          }
         }
       }
+    } catch (err: any) {
+      toast.error(err?.message || '环境检测失败')
     }
   }
 
@@ -121,34 +131,64 @@ export const SystemTab = memo(function SystemTab({
           >
             重启服务
           </GlassButton>
-          <GlassButton
-            size="sm"
-            material="tinted"
-            className="bg-amber-600/90 text-white"
-            icon={<Power className="h-3.5 w-3.5" />}
-            iconPosition="start"
-            onClick={() => {
-              if (window.confirm('确认停止本地 NodeBridge 守护进程？（停止后控制台将暂时断开）')) {
-                void onStopService()
-              }
-            }}
-          >
-            停止服务
-          </GlassButton>
-          <GlassButton
-            size="sm"
-            material="tinted"
-            className="bg-rose-600/90 text-white"
-            icon={<Trash2 className="h-3.5 w-3.5" />}
-            iconPosition="start"
-            onClick={() => {
-              if (window.confirm('确认卸载开机自启动服务？')) {
-                void onUninstallService()
-              }
-            }}
-          >
-            卸载自启动
-          </GlassButton>
+          {confirmSvcAction === 'stop' ? (
+            <div className="flex items-center gap-1.5">
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-amber-600 text-white"
+                onClick={() => {
+                  setConfirmSvcAction(null)
+                  void onStopService()
+                }}
+              >
+                确认停止服务
+              </GlassButton>
+              <GlassButton size="sm" onClick={() => setConfirmSvcAction(null)}>
+                取消
+              </GlassButton>
+            </div>
+          ) : (
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-amber-600/90 text-white"
+              icon={<Power className="h-3.5 w-3.5" />}
+              iconPosition="start"
+              onClick={() => setConfirmSvcAction('stop')}
+            >
+              停止服务
+            </GlassButton>
+          )}
+          {confirmSvcAction === 'uninstall' ? (
+            <div className="flex items-center gap-1.5">
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-rose-600 text-white"
+                onClick={() => {
+                  setConfirmSvcAction(null)
+                  void onUninstallService()
+                }}
+              >
+                确认卸载
+              </GlassButton>
+              <GlassButton size="sm" onClick={() => setConfirmSvcAction(null)}>
+                取消
+              </GlassButton>
+            </div>
+          ) : (
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-rose-600/90 text-white"
+              icon={<Trash2 className="h-3.5 w-3.5" />}
+              iconPosition="start"
+              onClick={() => setConfirmSvcAction('uninstall')}
+            >
+              卸载自启动
+            </GlassButton>
+          )}
         </div>
       </GlassCard>
 
@@ -165,7 +205,13 @@ export const SystemTab = memo(function SystemTab({
               aria-label="System tools"
               size="sm"
               value={subView}
-              onValueChange={(v) => setSubView(v as 'deploy' | 'logs')}
+              onValueChange={(v) => {
+                const next = v as 'deploy' | 'logs'
+                setSubView(next)
+                if (next === 'logs' && !logs) {
+                  void handleLoadLogs()
+                }
+              }}
               options={[
                 { value: 'deploy', label: '公网部署向导' },
                 { value: 'logs', label: '守护进程日志' },

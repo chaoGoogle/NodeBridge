@@ -1,13 +1,13 @@
 ﻿<#
 .SYNOPSIS
-    NodeBridge 一键自动构建脚本（Windows PowerShell）
+    qshan 一键自动构建脚本（Windows PowerShell）
 .DESCRIPTION
-    自动检测 Go 环境、安全停止正在运行的 NodeBridge 守护进程、编译最新无黑窗 nodebridge.exe（默认 -H=windowsgui），
+    自动检测 Go 环境、安全停止正在运行的 qshan 守护进程、编译最新无黑窗 qshan.exe（默认 -H=windowsgui），
     并在构建完成后按需重启后台服务或直接打开 Web 安全控制台（全程无 CMD 控制台黑框）。
 .PARAMETER Test
     构建前执行 go vet 静态检查。
 .PARAMETER Launch
-    构建完成后直接静默启动 NodeBridge 并自动在浏览器中打开 Web 安全控制台。
+    构建完成后直接静默启动 qshan 并自动在浏览器中打开 Web 安全控制台。
 .PARAMETER NoRestart
     构建完成后不自动重启原有后台服务。
 .PARAMETER Console
@@ -25,7 +25,7 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 Set-Location $RepoRoot
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  NodeBridge 自动构建脚本" -ForegroundColor Cyan
+Write-Host "  qshan 自动构建脚本" -ForegroundColor Cyan
 Write-Host "  项目目录: $RepoRoot" -ForegroundColor Gray
 Write-Host "==================================================" -ForegroundColor Cyan
 
@@ -49,37 +49,37 @@ if ($Test) {
     Write-Host "[OK] go vet 检查通过" -ForegroundColor Green
 }
 
-# 3. 检测并停止正在运行的 NodeBridge（避免 nodebridge.exe 文件占用导致写入失败）
-$exePath = Join-Path $RepoRoot "nodebridge.exe"
-$cfgPath = Join-Path $RepoRoot "nodebridge.yaml"
+# 3. 检测并停止正在运行的 qshan（避免 qshan.exe 文件占用导致写入失败）
+$exePath = Join-Path $RepoRoot "qshan.exe"
+$cfgPath = Join-Path $RepoRoot "qshan.yaml"
 $wasRunning = $false
 
-$runningProcs = Get-Process -Name nodebridge -ErrorAction SilentlyContinue
+$runningProcs = Get-Process -Name qshan -ErrorAction SilentlyContinue
 if ($runningProcs) {
     $wasRunning = $true
-    Write-Host "[..] 检测到运行中的 NodeBridge 进程，正在优雅停止..." -ForegroundColor Yellow
+    Write-Host "[..] 检测到运行中的 qshan 进程，正在优雅停止..." -ForegroundColor Yellow
     if ((Test-Path $exePath) -and (Test-Path $cfgPath)) {
         try {
-            & $exePath service stop --config $cfgPath | Out-Null
+            Start-Process -FilePath $exePath -ArgumentList "service","stop","--config",$cfgPath -Wait -WindowStyle Hidden
         } catch {}
     }
     Start-Sleep -Seconds 1
-    Get-Process -Name nodebridge, cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-Process -Name qshan, cloudflared -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 600
 }
 
-# 4. 编译 nodebridge.exe（默认使用 -H=windowsgui 彻底消除 Windows 黑色 CMD 控制台窗口）
+# 4. 编译 qshan.exe（默认使用 -H=windowsgui 彻底消除 Windows 黑色 CMD 控制台窗口）
 $ldflags = "-s -w -H=windowsgui"
 $modeLabel = "无黑窗静默版 (windowsgui)"
 if ($Console) {
     $ldflags = "-s -w"
     $modeLabel = "控制台调试版 (console)"
 }
-Write-Host "[..] 正在编译 nodebridge.exe [$modeLabel] ..." -ForegroundColor Yellow
-$tmpExe = Join-Path $RepoRoot "nodebridge.new.exe"
+Write-Host "[..] 正在编译 qshan.exe [$modeLabel] ..." -ForegroundColor Yellow
+$tmpExe = Join-Path $RepoRoot "qshan.new.exe"
 if (Test-Path $tmpExe) { Remove-Item $tmpExe -Force }
 
-& go build -ldflags $ldflags -o $tmpExe ./cmd/nodebridge
+& go build -ldflags $ldflags -o $tmpExe ./cmd/qshan
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[错误] go build 编译失败！" -ForegroundColor Red
     exit $LASTEXITCODE
@@ -91,18 +91,25 @@ Write-Host "[OK] 编译成功: $exePath ($sizeMB MB, $modeLabel)" -ForegroundCol
 
 # 5. 按需重启后台服务或启动 Web UI
 if ($Launch) {
-    Write-Host "[..] 正在静默启动 NodeBridge 并打开 Web 安全控制台..." -ForegroundColor Cyan
+    Write-Host "[..] 正在静默启动 qshan 并打开 Web 安全控制台..." -ForegroundColor Cyan
     Start-Process -FilePath $exePath -ArgumentList "ui" -WorkingDirectory $RepoRoot -WindowStyle Hidden
 } elseif ($wasRunning -and -not $NoRestart -and (Test-Path $cfgPath)) {
-    Write-Host "[..] 正在恢复运行中的 NodeBridge 服务..." -ForegroundColor Yellow
-    & $exePath service start --config $cfgPath
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "[OK] 后台服务已恢复运行。" -ForegroundColor Green
+    Write-Host "[..] 正在恢复运行中的 qshan 服务..." -ForegroundColor Yellow
+    $p = Start-Process -FilePath $exePath -ArgumentList "service","start","--config",$cfgPath -Wait -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 2
+    $alive = Get-Process -Name qshan -ErrorAction SilentlyContinue
+    if (-not $alive) {
+        try { schtasks /Run /TN "\qshan" | Out-Null } catch {}
+        Start-Sleep -Seconds 2
+        $alive = Get-Process -Name qshan -ErrorAction SilentlyContinue
+    }
+    if ($alive) {
+        Write-Host "[OK] 后台服务已恢复运行 (PID: $($alive[0].Id))。" -ForegroundColor Green
     } else {
-        Write-Host "[提示] 后台服务未通过计划任务恢复，如需启动请双击 nodebridge.exe 或 start-ui.bat。" -ForegroundColor Yellow
+        Write-Host "[提示] 后台服务未能自动拉起，如需启动请双击 qshan.exe 或 start-ui.bat。" -ForegroundColor Yellow
     }
 }
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  构建完成！双击 nodebridge.exe 或 start-ui.bat 即可无黑窗打开图形界面。" -ForegroundColor Green
+Write-Host "  构建完成！双击 qshan.exe 或 start-ui.bat 即可无黑窗打开图形界面。" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Cyan

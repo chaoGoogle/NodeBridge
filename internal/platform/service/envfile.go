@@ -13,7 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 // PeekServiceEnvPath 轻量级读取配置文件中的 storage.data_dir，返回对应的 service.env 绝对路径。
@@ -104,7 +104,7 @@ func WriteEnvFile(path string, values map[string]string) error {
 	sort.Strings(keys)
 
 	var sb strings.Builder
-	sb.WriteString("# NodeBridge 开机自启动守护进程环境变量文件（由 nodebridge service install 生成，切勿提交或外泄）\n")
+	sb.WriteString("# qshan 开机自启动守护进程环境变量文件（由 qshan service install 生成，切勿提交或外泄）\n")
 	for _, k := range keys {
 		sb.WriteString(k)
 		sb.WriteByte('=')

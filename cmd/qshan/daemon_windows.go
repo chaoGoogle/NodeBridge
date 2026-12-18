@@ -76,7 +76,7 @@ func (w *windowsDaemonService) Execute(_ []string, r <-chan svc.ChangeRequest, s
 			}
 		case err := <-errCh:
 			if err != nil {
-				log.Printf("[NodeBridge/Service] Windows 服务异常退出: %v", err)
+				log.Printf("[qshan/Service] Windows 服务异常退出: %v", err)
 				// 返回非零退出码触发 SCM SetRecoveryActionsOnNonCrashFailures 自动拉起
 				return true, 1
 			}
@@ -96,10 +96,10 @@ func (w *windowsDaemonService) Execute(_ []string, r <-chan svc.ChangeRequest, s
 				select {
 				case err := <-errCh:
 					if err != nil {
-						log.Printf("[NodeBridge/Service] 停止过程中返回错误: %v", err)
+						log.Printf("[qshan/Service] 停止过程中返回错误: %v", err)
 					}
 				case <-time.After(12 * time.Second):
-					log.Printf("[NodeBridge/Service] 等待优雅停止超时，强制退出")
+					log.Printf("[qshan/Service] 等待优雅停止超时，强制退出")
 				}
 				return false, 0
 			}

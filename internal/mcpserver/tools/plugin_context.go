@@ -12,7 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/platform/filesystem"
+	"qshan/internal/platform/filesystem"
 )
 
 // --- DeepSeek 风格智能上下文复合工具：一次调用获取高信噪比结构化上下文 ---
@@ -288,7 +288,7 @@ func registerContextTools(srv *mcp.Server, d Deps) {
 			Git:             gitBrief,
 		}
 		if d.Cache != nil {
-			d.Cache.Set(resolved.Workspace.ID, cacheKey, out, 30*time.Second)
+			d.Cache.Set(cacheNamespace(resolved.Workspace.ID), cacheKey, out, 180*time.Second)
 		}
 		recordAudit(ctx, d.Audit, "workspace.repo_map", resolved.Workspace.ID, string(ev.RiskLevel), map[string]any{"path": resolved.RelPath, "files": totalFiles}, "AUTO_ALLOW", "", start, nil)
 		return nil, out, nil
@@ -435,7 +435,7 @@ func registerContextTools(srv *mcp.Server, d Deps) {
 			Manifests:   manifests,
 		}
 		if d.Cache != nil {
-			d.Cache.Set(resolved.Workspace.ID, cacheKey, out, 45*time.Second)
+			d.Cache.Set(cacheNamespace(resolved.Workspace.ID), cacheKey, out, 300*time.Second)
 		}
 		recordAudit(ctx, d.Audit, "project.deps", resolved.Workspace.ID, string(ev.RiskLevel), map[string]any{"path": resolved.RelPath, "manifests": len(manifests)}, "AUTO_ALLOW", "", start, nil)
 		return nil, out, nil

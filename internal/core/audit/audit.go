@@ -2,10 +2,12 @@
 package audit
 
 import (
+	"bufio"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -121,14 +123,63 @@ func NewLogger(dataDir string, maxSizeMB, maxBackups int) (*Logger, error) {
 	if maxBackups <= 0 {
 		maxBackups = 10
 	}
-	return &Logger{
+	l := &Logger{
 		filePath:    filepath.Join(dataDir, "audit.jsonl"),
 		maxSize:     int64(maxSizeMB) * 1024 * 1024,
 		maxBackups:  maxBackups,
 		recentLimit: 200,
 		recent:      make([]Event, 0, 64),
 		listeners:   make(map[chan Event]struct{}),
-	}, nil
+	}
+	l.loadRecentFromDisk()
+	return l, nil
+}
+
+// loadRecentFromDisk 在启动时从已有 audit.jsonl 尾部加载最近 recentLimit 条审计记录，
+// 确保守护进程重启后控制台的审计流与近期审批记录不会变空。
+func (l *Logger) loadRecentFromDisk() {
+	f, err := os.Open(l.filePath)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+
+	// 仅读取文件末尾最多 512KB，避免大日志文件拖慢启动
+	const maxTailBytes int64 = 512 * 1024
+	if info, err := f.Stat(); err == nil && info.Size() > maxTailBytes {
+		_, _ = f.Seek(info.Size()-maxTailBytes, io.SeekStart)
+		// 丢弃可能截断的首行残片
+		br := bufio.NewReader(f)
+		_, _ = br.ReadBytes('\n')
+		l.scanRecentLines(br)
+		return
+	}
+	l.scanRecentLines(bufio.NewReader(f))
+}
+
+func (l *Logger) scanRecentLines(r *bufio.Reader) {
+	buf := make([]Event, 0, l.recentLimit)
+	for {
+		line, err := r.ReadBytes('\n')
+		if len(line) > 0 {
+			trimmed := strings.TrimSpace(string(line))
+			if trimmed != "" {
+				var ev Event
+				if json.Unmarshal([]byte(trimmed), &ev) == nil && ev.Tool != "" {
+					if len(buf) < l.recentLimit {
+						buf = append(buf, ev)
+					} else {
+						copy(buf, buf[1:])
+						buf[len(buf)-1] = ev
+					}
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	l.recent = buf
 }
 
 // Redact 对文本中的常见密钥、Token、密码和私钥块执行脱敏替换。

@@ -47,8 +47,13 @@ export interface ApprovalRequest {
   diff_preview?: string
   allow_batch_ttl?: boolean
   is_remote?: boolean
+  status?: string
+  approver?: string
+  decision_note?: string
+  exec_status?: string
   created_at?: string
   expires_at?: string
+  resolved_at?: string
 }
 
 export interface WorkspaceGrant {
@@ -104,6 +109,9 @@ export interface OAuthClientSummary {
   read_only?: boolean
   allowed_workspaces?: string[]
   active_tokens?: number
+  authorized?: boolean
+  revoked?: boolean
+  revoked_at?: string
   created_at?: string
   last_used_at?: string
 }
@@ -224,6 +232,7 @@ export interface AdminState {
   security_mode?: SecurityMode
   workspaces?: Workspace[]
   pending?: ApprovalRequest[]
+  approval_history?: ApprovalRequest[]
   grants?: WorkspaceGrant[]
   tasks?: TaskItem[]
   audit?: AuditEvent[]

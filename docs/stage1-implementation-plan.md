@@ -1,4 +1,4 @@
-# NodeBridge 阶段一实施计划（Local MCP Server）
+# qshan 阶段一实施计划（Local MCP Server）
 
 > 参考方案文档：[personal-computer-agent-gateway.md](../personal-computer-agent-gateway.md)
 
@@ -8,13 +8,13 @@
 | :--- | :--- | :--- |
 | **里程碑范围** | 阶段一完整闭环 + 预留阶段二扩展点 | 先打通本地安全 MCP 执行闭环，预留认证中间件与 Relay/隧道抽象，不阻塞于外部云端平台限制 |
 | **语言与 SDK** | Go 1.24 + `github.com/modelcontextprotocol/go-sdk` | 单二进制跨平台分发，原生并发与底层进程树控制能力强 |
-| **MCP 传输层** | 常驻 Streamable HTTP（主）+ 轻量 `stdio` 桥接子命令 | 主服务默认监听 `127.0.0.1` + Origin 校验 + Bearer Token；`nodebridge stdio` 代理本地 Daemon 兼容 stdio 客户端 |
+| **MCP 传输层** | 常驻 Streamable HTTP（主）+ 轻量 `stdio` 桥接子命令 | 主服务默认监听 `127.0.0.1` + Origin 校验 + Bearer Token；`qshan stdio` 代理本地 Daemon 兼容 stdio 客户端 |
 | **审批与急停交互** | Go `embed.FS` 内嵌本地 Web 控制台（SSE）+ CLI 子命令 | 零前端构建依赖、零 CGo；浏览器端支持 Diff 预览、单次/限时批授、急停、任务与审计监控 |
 | **审批等待策略** | 无限等待用户批准/拒绝（默认 `approval_timeout: 0`） | 直到用户操作、客户端主动断开 HTTP Context 或触发急停；附 SSE 心跳保活，配置中预留可选超时供阶段二启用 |
 | **终端安全策略** | 参数数组优先 + 分层风险策略 | 可配置白名单低风险自动/会话批授；未知程序与显式 `use_shell: true` 自动升级 L2/L3 强制人工审批；危险模式默认拦截 |
 | **配置与持久化** | YAML 配置 + 本地 JSON/JSONL 持久化 | 内存索引 + 任务 JSON 快照 + 脱敏轮转 JSONL 审计日志；零 CGo，抽象 `Store` 接口供阶段三平滑切 SQLite |
 | **文件变更协议** | `workspace.patch`（Search/Replace + SHA256 乐观锁）+ `git.apply_patch`（Unified Diff） | 兼顾大模型高成功率与防并发覆盖；审批 UI 统一渲染标准 Unified Diff 供人工核对 |
-| **工程化与跨平台** | 初始化 Git、主程序 `nodebridge`、Windows 全量测试 + `darwin`/`linux` 交叉编译 & 三平台 CI | Windows 首发适配（Job Objects、NTFS/UNC/ADS 防护），同步完成 Unix Build Tags 与 GitHub Actions CI |
+| **工程化与跨平台** | 初始化 Git、主程序 `qshan`、Windows 全量测试 + `darwin`/`linux` 交叉编译 & 三平台 CI | Windows 首发适配（Job Objects、NTFS/UNC/ADS 防护），同步完成 Unix Build Tags 与 GitHub Actions CI |
 
 ---
 
@@ -25,7 +25,7 @@
 ```mermaid
 flowchart TD
     C1["MCP Client (Streamable HTTP)"] -->|HTTPS/HTTP + Bearer Token| HTTP["MCP HTTP Gateway (127.0.0.1)"]
-    C2["Local Client (stdio)"] -->|stdin/stdout| BRIDGE["nodebridge stdio Bridge"]
+    C2["Local Client (stdio)"] -->|stdin/stdout| BRIDGE["qshan stdio Bridge"]
     BRIDGE -->|Local HTTP + Token| HTTP
 
     HTTP --> AUTH["Auth & Origin Middleware (预留 OAuth 2.1)"]
@@ -50,19 +50,19 @@ flowchart TD
 ### 2.2 建议目录结构
 
 ```text
-NodeBridge/
+qshan/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml                       # Windows / macOS / Linux 三平台构建与测试 CI
 ├── .gitignore
-├── go.mod                               # module nodebridge (Go 1.24)
+├── go.mod                               # module qshan (Go 1.24)
 ├── go.sum
 ├── docs/
 │   └── stage1-implementation-plan.md    # 阶段一实施计划文档
 ├── configs/
-│   └── nodebridge.example.yaml          # 默认配置模板（工作区、策略、安全基线）
+│   └── qshan.example.yaml          # 默认配置模板（工作区、策略、安全基线）
 ├── cmd/
-│   └── nodebridge/
+│   └── qshan/
 │       └── main.go                      # CLI 入口：daemon / stdio / init / approve / reject / stop-all / tasks / status
 ├── internal/
 │   ├── config/                          # YAML 加载、Schema 校验、默认值与 Token 自动生成
@@ -120,7 +120,7 @@ NodeBridge/
   - `ApproveWorkspaceTTL(duration)`：仅适用于 L1 操作，在限定时间窗口内自动放行同一工作区的同级别操作（可随时在控制台一键撤销全部临时授权）；
   - `Reject(reason)`：立即拒绝并把明确原因返回给 MCP 客户端。
 - **一键急停（Kill Switch）**：
-  - Web 控制台顶部常驻红色急停区与 `nodebridge stop-all` CLI 命令：
+  - Web 控制台顶部常驻红色急停区与 `qshan stop-all` CLI 命令：
     1. **暂停模式（Pause）**：立即拒绝所有新的 L1/L2/L3 工具调用与待审批队列；
     2. **紧急终止（Kill All）**：在暂停的同时，立刻向 `TaskManager` 下发强杀指令，终止所有运行中任务及其完整子进程树，并撤销全部临时批量授权。
 

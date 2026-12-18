@@ -1,4 +1,6 @@
 # 二进制与构建产物
+/qshan
+/qshan.exe
 /nodebridge
 /nodebridge.exe
 /bin/
@@ -7,6 +9,7 @@
 # 本地运行数据、配置与日志（防止泄露本地 Token 与审计日志）
 /data/
 *.local.yaml
+qshan.yaml
 nodebridge.yaml
 *.log
 *.jsonl

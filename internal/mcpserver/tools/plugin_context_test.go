@@ -9,13 +9,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/cache"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/plugin"
+	"qshan/internal/config"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/cache"
+	"qshan/internal/core/policy"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/plugin"
 )
 
 func setupContextTestServer(t *testing.T) (*mcp.ClientSession, *cache.Cache, string) {

@@ -83,6 +83,7 @@ export default function App() {
       'approval_resolved',
       'grants_updated',
       'pause_changed',
+      'security_mode_changed',
       'workspaces_updated',
       'task_updated',
       'audit_recorded',
@@ -132,7 +133,7 @@ export default function App() {
         return res
       } catch (err: any) {
         toast.error(err?.message || '操作失败')
-        throw err
+        return undefined
       }
     },
     [refreshState],
@@ -159,7 +160,7 @@ export default function App() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold tracking-tight">NodeBridge</span>
+                <span className="text-sm font-bold tracking-tight">qshan</span>
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                     !connected
@@ -378,8 +379,14 @@ export default function App() {
               }
               onRevokeClient={(clientId) =>
                 runAction(
-                  () => apiRequest(token, `/api/oauth/clients/${clientId}/revoke`, { method: 'POST' }),
+                  () => apiRequest(token, `/api/oauth/clients/${encodeURIComponent(clientId)}/revoke`, { method: 'POST' }),
                   '已吊销该客户端授权',
+                )
+              }
+              onDeleteClient={(clientId) =>
+                runAction(
+                  () => apiRequest(token, `/api/oauth/clients/${encodeURIComponent(clientId)}`, { method: 'DELETE' }),
+                  '已移除该客户端记录',
                 )
               }
               onRevokeAllOAuth={() =>
@@ -400,7 +407,7 @@ export default function App() {
                     method: 'POST',
                     body: JSON.stringify({
                       initial_path: initialPath,
-                      title: '选择要授权给 NodeBridge 的本机目录',
+                      title: '选择要授权给 qshan 的本机目录',
                     }),
                   })
                   return res?.path || ''

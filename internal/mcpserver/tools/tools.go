@@ -15,23 +15,38 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/cache"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/platform/capability"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/platform/git"
-	"nodebridge/internal/plugin"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/cache"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/core/task"
+	"qshan/internal/core/workflow"
+	"qshan/internal/platform/capability"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/platform/git"
+	"qshan/internal/plugin"
 )
 
 const (
 	defaultTerminalStartWaitSec = 10
 	maxTerminalWaitSec          = 30
 )
+
+func cacheNamespace(wsID string) string {
+	wsID = strings.TrimSpace(wsID)
+	if wsID == "" {
+		return "default"
+	}
+	return wsID
+}
+
+func boolPtrKey(b *bool, def bool) bool {
+	if b == nil {
+		return def
+	}
+	return *b
+}
 
 // Deps 汇总工具层运行所需的全部本地能力与安全治理组件。
 type Deps struct {
@@ -360,7 +375,19 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		if err := authorizePrincipal(ctx, d, "workspace.list", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("ws_list|%s|%s|%d|%d", cacheNamespace(in.WorkspaceID), in.Path, in.MaxDepth, in.Limit)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*filesystem.ListResult); ok2 {
+					recordAudit(ctx, d.Audit, "workspace.list", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.FS.List(in.WorkspaceID, in.Path, in.MaxDepth, in.Limit)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 120*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "workspace.list", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -374,6 +401,15 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		if err := authorizePrincipal(ctx, d, "workspace.glob", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("ws_glob|%s|%s|%s|%v|%v|%d", cacheNamespace(in.WorkspaceID), in.Path, in.Pattern, boolPtrKey(in.RespectGitignore, true), in.IncludeDirs, in.Limit)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*filesystem.GlobResult); ok2 {
+					recordAudit(ctx, d.Audit, "workspace.glob", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.FS.Glob(filesystem.GlobOptions{
 			WorkspaceID:      in.WorkspaceID,
 			Path:             in.Path,
@@ -382,6 +418,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 			IncludeDirs:      in.IncludeDirs,
 			Limit:            in.Limit,
 		})
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 120*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "workspace.glob", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -395,7 +434,19 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		if err := authorizePrincipal(ctx, d, "workspace.read", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("ws_read|%s|%s|%d|%d", cacheNamespace(in.WorkspaceID), in.Path, in.StartLine, in.EndLine)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*filesystem.ReadResult); ok2 {
+					recordAudit(ctx, d.Audit, "workspace.read", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.FS.Read(in.WorkspaceID, in.Path, in.StartLine, in.EndLine)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 60*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "workspace.read", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -409,6 +460,15 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 		if err := authorizePrincipal(ctx, d, "workspace.search", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("ws_search|%s|%s|%s|%v|%s|%v|%d|%v|%d", cacheNamespace(in.WorkspaceID), in.Path, in.Query, in.IsRegex, in.Glob, in.IgnoreCase, in.ContextLines, boolPtrKey(in.RespectGitignore, true), in.MaxResults)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*filesystem.SearchResult); ok2 {
+					recordAudit(ctx, d.Audit, "workspace.search", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.FS.SearchWithOptions(filesystem.SearchOptions{
 			WorkspaceID:      in.WorkspaceID,
 			Path:             in.Path,
@@ -420,6 +480,9 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 			RespectGitignore: in.RespectGitignore,
 			MaxResults:       in.MaxResults,
 		})
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 120*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "workspace.search", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -500,7 +563,7 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 
 		res, _ := outcome.Result.(*filesystem.PatchResult)
 		if d.Cache != nil {
-			d.Cache.InvalidateNamespace(in.WorkspaceID)
+			d.Cache.InvalidateNamespace(cacheNamespace(in.WorkspaceID))
 		}
 		recordAudit(ctx, d.Audit, "workspace.patch", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": path, "created": res != nil && res.Created}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
@@ -583,7 +646,7 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 
 		res, _ := outcome.Result.(*filesystem.WriteResult)
 		if d.Cache != nil {
-			d.Cache.InvalidateNamespace(in.WorkspaceID)
+			d.Cache.InvalidateNamespace(cacheNamespace(in.WorkspaceID))
 		}
 		recordAudit(ctx, d.Audit, "workspace.write", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": path, "created": res != nil && res.Created}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
@@ -655,7 +718,7 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 
 		res, _ := outcome.Result.(*filesystem.MkdirResult)
 		if d.Cache != nil {
-			d.Cache.InvalidateNamespace(in.WorkspaceID)
+			d.Cache.InvalidateNamespace(cacheNamespace(in.WorkspaceID))
 		}
 		recordAudit(ctx, d.Audit, "workspace.mkdir", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": targetPath, "created": res != nil && res.Created}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
@@ -728,7 +791,7 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 
 		res, _ := outcome.Result.(*filesystem.MoveResult)
 		if d.Cache != nil {
-			d.Cache.InvalidateNamespace(in.WorkspaceID)
+			d.Cache.InvalidateNamespace(cacheNamespace(in.WorkspaceID))
 		}
 		recordAudit(ctx, d.Audit, "workspace.move", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"source_path": srcRel, "destination_path": dstRel}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
@@ -805,7 +868,7 @@ func registerWorkspaceTools(srv *mcp.Server, d Deps) {
 
 		res, _ := outcome.Result.(*filesystem.DeleteResult)
 		if d.Cache != nil {
-			d.Cache.InvalidateNamespace(in.WorkspaceID)
+			d.Cache.InvalidateNamespace(cacheNamespace(in.WorkspaceID))
 		}
 		recordAudit(ctx, d.Audit, "workspace.delete", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"path": targetPath, "recursive": res != nil && res.Recursive}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
@@ -827,7 +890,7 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 			recordAudit(ctx, d.Audit, "git.status", in.WorkspaceID, string(ev.RiskLevel), in, "UNAVAILABLE", "", start, err)
 			return nil, nil, err
 		}
-		cacheKey := fmt.Sprintf("git_status|%s|%s", in.WorkspaceID, in.Path)
+		cacheKey := fmt.Sprintf("git_status|%s|%s", cacheNamespace(in.WorkspaceID), in.Path)
 		if d.Cache != nil {
 			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
 				if cachedRes, ok2 := cachedVal.(*git.StatusResult); ok2 {
@@ -838,7 +901,7 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 		}
 		res, err := d.Git.StatusAt(ctx, in.WorkspaceID, in.Path)
 		if err == nil && d.Cache != nil {
-			d.Cache.Set(in.WorkspaceID, cacheKey, res, 8*time.Second)
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 30*time.Second)
 		}
 		recordAudit(ctx, d.Audit, "git.status", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
@@ -858,7 +921,19 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 			recordAudit(ctx, d.Audit, "git.diff", in.WorkspaceID, string(ev.RiskLevel), in, "UNAVAILABLE", "", start, err)
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("git_diff|%s|%s|%v|%s|%s|%s|%d", cacheNamespace(in.WorkspaceID), in.Path, in.Staged, in.Base, in.Target, strings.Join(in.Paths, ","), in.MaxBytes)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*git.DiffResult); ok2 {
+					recordAudit(ctx, d.Audit, "git.diff", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.Git.DiffRangeAt(ctx, in.WorkspaceID, in.Path, in.Staged, in.Base, in.Target, in.Paths, in.MaxBytes)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 30*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "git.diff", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -877,7 +952,19 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 			recordAudit(ctx, d.Audit, "git.log", in.WorkspaceID, string(ev.RiskLevel), in, "UNAVAILABLE", "", start, err)
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("git_log|%s|%s|%s|%s|%d", cacheNamespace(in.WorkspaceID), in.Path, in.Ref, in.FilePath, in.Limit)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*git.LogResult); ok2 {
+					recordAudit(ctx, d.Audit, "git.log", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.Git.LogAt(ctx, in.WorkspaceID, in.Path, in.Ref, in.FilePath, in.Limit)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 120*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "git.log", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -896,7 +983,19 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 			recordAudit(ctx, d.Audit, "git.show", in.WorkspaceID, string(ev.RiskLevel), in, "UNAVAILABLE", "", start, err)
 			return nil, nil, err
 		}
+		cacheKey := fmt.Sprintf("git_show|%s|%s|%s|%v|%d", cacheNamespace(in.WorkspaceID), in.Path, in.Ref, in.StatOnly, in.MaxBytes)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*git.ShowResult); ok2 {
+					recordAudit(ctx, d.Audit, "git.show", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		res, err := d.Git.ShowAt(ctx, in.WorkspaceID, in.Path, in.Ref, in.StatOnly, in.MaxBytes)
+		if err == nil && d.Cache != nil {
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 300*time.Second)
+		}
 		recordAudit(ctx, d.Audit, "git.show", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
 	})
@@ -963,7 +1062,7 @@ func registerGitTools(srv *mcp.Server, d Deps) {
 
 		res, _ := outcome.Result.(*git.ApplyPatchResult)
 		if d.Cache != nil {
-			d.Cache.InvalidateNamespace(in.WorkspaceID)
+			d.Cache.InvalidateNamespace(cacheNamespace(in.WorkspaceID))
 		}
 		recordAudit(ctx, d.Audit, "git.apply_patch", in.WorkspaceID, string(ev.RiskLevel), map[string]any{"files": affected}, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 		return nil, res, nil
@@ -1095,6 +1194,9 @@ func registerTerminalTools(srv *mcp.Server, d Deps) {
 				}, nil
 			}
 			out, _ := outcome.Result.(*TerminalStartOutput)
+			if requiresWrite && d.Cache != nil {
+				d.Cache.InvalidateNamespace(cacheNamespace(resolvedCwd.Workspace.ID))
+			}
 			recordAudit(ctx, d.Audit, "terminal.start", in.WorkspaceID, string(ev.RiskLevel), in, outcome.Decision.DecisionTag, outcome.Decision.Approver, start, nil)
 			return nil, out, nil
 		}
@@ -1106,6 +1208,9 @@ func registerTerminalTools(srv *mcp.Server, d Deps) {
 		}
 
 		out, err := buildStartOutput(ctx)
+		if err == nil && requiresWrite && d.Cache != nil {
+			d.Cache.InvalidateNamespace(cacheNamespace(resolvedCwd.Workspace.ID))
+		}
 		decisionTag := "AUTO_ALLOW"
 		approver := ""
 		if ev.BypassedByFullPerms {
@@ -1211,7 +1316,7 @@ func registerApprovalTools(srv *mcp.Server, d Deps) {
 		}
 		switch rec.Status {
 		case approval.StatusPending:
-			out.Message = "用户尚未处理该审批单，请提醒用户在本地 NodeBridge 控制台点击批准或拒绝。"
+			out.Message = "用户尚未处理该审批单，请提醒用户在本地 qshan 控制台点击批准或拒绝。"
 		case approval.StatusApproved:
 			if rec.ExecStatus == "RUNNING" {
 				out.Message = "用户已批准，操作正在后台执行中，请稍后再次调用 approval.status。"
@@ -1272,6 +1377,7 @@ func authorizePrincipal(
 				recordAudit(ctx, d.Audit, toolName, workspaceID, risk, args, "PLUGIN_DISABLED", "", start, err)
 				return err
 			}
+			d.Plugins.RecordCall(pid)
 		}
 	}
 	p := session.FromContext(ctx)

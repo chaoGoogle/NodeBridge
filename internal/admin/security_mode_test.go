@@ -10,15 +10,15 @@ import (
 	"sync"
 	"testing"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/store"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/platform/capability"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/transport/relay"
+	"qshan/internal/config"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/store"
+	"qshan/internal/core/task"
+	"qshan/internal/platform/capability"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/transport/relay"
 )
 
 func TestHandleSecurityModeValidationConcurrencyAndRollback(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"nodebridge/internal/core/policy"
+	"qshan/internal/core/policy"
 )
 
 func TestRequireExplicitApprovalNotBypassedByFullPermissions(t *testing.T) {

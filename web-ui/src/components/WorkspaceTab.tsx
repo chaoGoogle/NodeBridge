@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { BookOpen, Brain, FolderOpen, FolderPlus, HeartPulse, Plus, Puzzle, Trash2 } from 'lucide-react'
 import { GlassButton, GlassCard, GlassTabs } from '@/components/liquid-glass'
+import { toast } from '@/components/liquid-glass/glass-toast'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import type { AdminState } from '@/types'
 
@@ -32,6 +33,7 @@ export const WorkspaceTab = memo(function WorkspaceTab({
   const [wsId, setWsId] = useState('')
   const [wsRoot, setWsRoot] = useState('')
   const [wsReadOnly, setWsReadOnly] = useState(false)
+  const [confirmDeleteWs, setConfirmDeleteWs] = useState<string | null>(null)
   const [skillPreview, setSkillPreview] = useState<{ name: string; content: string } | null>(null)
 
   const workspaces = state.workspaces ?? []
@@ -60,8 +62,12 @@ export const WorkspaceTab = memo(function WorkspaceTab({
   }
 
   const handleOpenSkill = async (name: string) => {
-    const content = await onViewSkill(name)
-    setSkillPreview({ name, content })
+    try {
+      const content = await onViewSkill(name)
+      setSkillPreview({ name, content })
+    } catch (err: any) {
+      toast.error(err?.message || `读取技能 ${name} 失败`)
+    }
   }
 
   return (
@@ -140,18 +146,35 @@ export const WorkspaceTab = memo(function WorkspaceTab({
                     {wsRootVal}
                   </div>
                 </div>
-                <GlassButton
-                  size="sm"
-                  icon={<Trash2 className="h-3 w-3" />}
-                  iconPosition="start"
-                  onClick={() => {
-                    if (wsIdVal && window.confirm(`确认移除授权工作区「${wsIdVal}」？`)) {
-                      void onDeleteWorkspace(wsIdVal)
-                    }
-                  }}
-                >
-                  移除
-                </GlassButton>
+                {confirmDeleteWs === wsIdVal && wsIdVal ? (
+                  <div className="flex items-center gap-1.5">
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="bg-rose-600 text-white"
+                      onClick={() => {
+                        setConfirmDeleteWs(null)
+                        void onDeleteWorkspace(wsIdVal)
+                      }}
+                    >
+                      确认移除
+                    </GlassButton>
+                    <GlassButton size="sm" onClick={() => setConfirmDeleteWs(null)}>
+                      取消
+                    </GlassButton>
+                  </div>
+                ) : (
+                  <GlassButton
+                    size="sm"
+                    icon={<Trash2 className="h-3 w-3" />}
+                    iconPosition="start"
+                    onClick={() => {
+                      if (wsIdVal) setConfirmDeleteWs(wsIdVal)
+                    }}
+                  >
+                    移除
+                  </GlassButton>
+                )}
               </div>
             )
           })}

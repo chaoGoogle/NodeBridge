@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"nodebridge/internal/core/policy"
+	"qshan/internal/core/policy"
 )
 
 func TestApprovalInfiniteWaitGrantAndKillSwitch(t *testing.T) {
@@ -455,5 +455,46 @@ func TestFullPermissionsAutoApproveAndRespectsPause(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if executed {
 		t.Fatalf("已过期审批单的回调绝不能被执行")
+	}
+}
+
+func TestApprovalHistoryRecordsFullPermissionsAndGrant(t *testing.T) {
+	broker := NewBroker(0, 30, nil)
+	broker.SetFullPermissions(true)
+
+	dec, err := broker.RequestApproval(context.Background(), Request{
+		Tool:        "workspace.write",
+		WorkspaceID: "default",
+		RiskLevel:   policy.RiskL1,
+		Summary:     "写入 foo.txt",
+	})
+	if err != nil || !dec.Approved || dec.ApprovalID == "" {
+		t.Fatalf("期望全权限模式自动放行并生成审批记录: dec=%+v err=%v", dec, err)
+	}
+
+	out, err := broker.ExecuteWithApproval(context.Background(), Request{
+		ClientID:    "cli_hist",
+		IsRemote:    true,
+		Fingerprint: "fp_hist_1",
+		Tool:        "terminal.start",
+		WorkspaceID: "default",
+		RiskLevel:   policy.RiskL2,
+		Summary:     "执行测试命令",
+	}, func() (any, error) {
+		return "ok", nil
+	}, nil)
+	if err != nil || out.Pending || out.Result != "ok" {
+		t.Fatalf("期望远程全权限模式直接执行成功: out=%+v err=%v", out, err)
+	}
+
+	hist := broker.History(10)
+	if len(hist) != 2 {
+		t.Fatalf("期望 History 返回 2 条记录，实际 %d", len(hist))
+	}
+	if hist[0].Tool != "terminal.start" || hist[1].Tool != "workspace.write" {
+		t.Fatalf("期望 History 按时间倒序排列（最新在前），实际: %+v", hist)
+	}
+	if hist[0].Status != StatusApproved || hist[0].Approver != "full-permissions-mode" {
+		t.Fatalf("期望记录状态为 APPROVED 且审批人为 full-permissions-mode，实际: %+v", hist[0])
 	}
 }

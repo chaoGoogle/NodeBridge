@@ -34,7 +34,7 @@ func RunStdioBridge(ctx context.Context, mcpURL, token, version string) error {
 	}
 
 	client := mcp.NewClient(&mcp.Implementation{
-		Name:    "nodebridge-stdio-bridge",
+		Name:    "qshan-stdio-bridge",
 		Version: version,
 	}, nil)
 
@@ -43,7 +43,7 @@ func RunStdioBridge(ctx context.Context, mcpURL, token, version string) error {
 		HTTPClient: httpClient,
 	}, nil)
 	if err != nil {
-		return fmt.Errorf("连接本地常驻 Daemon (%s) 失败，请确认已运行 `nodebridge daemon`: %w", mcpURL, err)
+		return fmt.Errorf("连接本地常驻 Daemon (%s) 失败，请确认已运行 `qshan daemon`: %w", mcpURL, err)
 	}
 	defer upstream.Close()
 
@@ -53,7 +53,7 @@ func RunStdioBridge(ctx context.Context, mcpURL, token, version string) error {
 	}
 
 	bridgeSrv := mcp.NewServer(&mcp.Implementation{
-		Name:    "nodebridge-stdio",
+		Name:    "qshan-stdio",
 		Version: version,
 	}, nil)
 

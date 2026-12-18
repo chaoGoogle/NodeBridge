@@ -9,10 +9,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/core/workflow"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/core/workflow"
 )
 
 type SkillsListInput struct{}

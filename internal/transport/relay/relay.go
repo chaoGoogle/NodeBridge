@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/platform/process"
+	"qshan/internal/config"
+	"qshan/internal/platform/process"
 )
 
 var tryCloudflareURLPattern = regexp.MustCompile(`https://[a-zA-Z0-9-]+\.trycloudflare\.com`)
@@ -296,7 +296,7 @@ func (c *CloudflaredConnector) Connect() error {
 		st := c.status
 		c.broadcastLocked(st)
 		c.mu.Unlock()
-		log.Printf("[NodeBridge/Relay] %v（本地回环 MCP 仍可正常使用）", err)
+		log.Printf("[qshan/Relay] %v（本地回环 MCP 仍可正常使用）", err)
 		return nil
 	}
 
@@ -461,7 +461,7 @@ func (c *CloudflaredConnector) superviseLoop(ctx context.Context, bin string, do
 		c.broadcastLocked(st)
 		c.mu.Unlock()
 
-		log.Printf("[NodeBridge/Relay] %s，%s 后自动重连...", st.LastError, backoff)
+		log.Printf("[qshan/Relay] %s，%s 后自动重连...", st.LastError, backoff)
 		timer := time.NewTimer(backoff)
 		select {
 		case <-ctx.Done():
@@ -483,7 +483,7 @@ func (c *CloudflaredConnector) runOnce(ctx context.Context, bin string) (bool, e
 
 	var tokenFile string
 	if c.opts.CommandFactory == nil && c.opts.Mode == config.RelayModeCloudflaredNamed && strings.TrimSpace(c.opts.TunnelToken) != "" {
-		f, fErr := os.CreateTemp("", "nodebridge-cf-token-*")
+		f, fErr := os.CreateTemp("", "qshan-cf-token-*")
 		if fErr != nil {
 			return false, fmt.Errorf("创建临时隧道令牌文件失败: %w", fErr)
 		}
@@ -584,7 +584,7 @@ func (c *CloudflaredConnector) markConnected(pubURL string) {
 	c.status.LastError = ""
 	c.status.UpdatedAt = time.Now().UTC()
 	if changed {
-		log.Printf("[NodeBridge/Relay] 公网隧道已就绪: %s", c.status.MCPEndpoint)
+		log.Printf("[qshan/Relay] 公网隧道已就绪: %s", c.status.MCPEndpoint)
 		c.broadcastLocked(c.status)
 	}
 }

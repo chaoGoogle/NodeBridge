@@ -13,20 +13,20 @@ import (
 	"sync"
 	"time"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/cache"
-	"nodebridge/internal/core/oauth"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/store"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/platform/capability"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/platform/service"
-	"nodebridge/internal/plugin"
-	"nodebridge/internal/transport/relay"
+	"qshan/internal/config"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/cache"
+	"qshan/internal/core/oauth"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/store"
+	"qshan/internal/core/task"
+	"qshan/internal/core/workflow"
+	"qshan/internal/platform/capability"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/platform/service"
+	"qshan/internal/plugin"
+	"qshan/internal/transport/relay"
 )
 
 // 服务控制类型化错误哨兵，用于精确映射 Admin API HTTP 状态码（400 / 403 / 409）。
@@ -235,9 +235,10 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		"pairing_codes": pairingCodes,
 		"pause":         s.broker.IsPaused(),
 		"security_mode": s.currentSecurityMode(),
-		"workspaces":    s.fsMgr.Workspaces(),
-		"pending":       s.broker.Pending(),
-		"grants":        s.broker.ActiveGrants(),
+		"workspaces":       s.fsMgr.Workspaces(),
+		"pending":          s.broker.Pending(),
+		"approval_history": s.broker.History(30),
+		"grants":           s.broker.ActiveGrants(),
 		"tasks":         s.taskMgr.List(),
 		"audit":         s.auditLog.Recent(50),
 		"plan":          currentPlan,
@@ -749,15 +750,31 @@ func (s *Server) handleOAuthRequestAction(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleOAuthClientAction(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
 	if s.oauthSrv == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "内置 OAuth 2.1 未启用"})
 		return
 	}
 	trimmed := strings.TrimPrefix(r.URL.Path, "/api/oauth/clients/")
+	trimmed = strings.Trim(trimmed, "/")
+	if r.Method == http.MethodDelete && trimmed != "" && !strings.Contains(trimmed, "/") {
+		if err := s.oauthSrv.DeleteClient(trimmed); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		_ = s.auditLog.Record(audit.Event{
+			Tool:        "admin.oauth.delete_client",
+			Decision:    "DELETED",
+			Approver:    "admin",
+			Status:      "SUCCEEDED",
+			ArgsSummary: trimmed,
+		})
+		writeJSON(w, http.StatusOK, map[string]any{"deleted": trimmed, "clients": s.oauthSrv.ListClients()})
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
 	parts := strings.Split(trimmed, "/")
 	if len(parts) != 2 || parts[1] != "revoke" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "无效的客户端吊销路径"})

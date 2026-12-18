@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 func TestExternalConnectorLifecycle(t *testing.T) {

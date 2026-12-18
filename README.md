@@ -1,8 +1,8 @@
-# NodeBridge — 让远程Agent安全操作你的本地电脑
+# qshan — 让远程Agent安全操作你的本地电脑
 
 > **Cloud AI provides intelligence. Local Agent provides execution. The user owns the permissions.**
 
-NodeBridge 是基于 Go 1.24 与官方 MCP Go SDK 构建的跨平台、本地优先、模型无关的 **Local Agent Daemon**。它通过 **Cloudflare Tunnel（或自有 HTTPS 反代）+ 标准远程 MCP（Streamable HTTP）+ 内置 OAuth 2.1**，让你把本机授权目录的代码仓库、Git 与终端能力安全接入 **远程Agent**（同时兼容 Gemini web、ChatGPT Web、Claude Web、Muse 及本地 MCP 客户端等Agent），并且所有写入与高风险命令都必须经过本机实时人工审批。
+qshan 是基于 Go 1.24 与官方 MCP Go SDK 构建的跨平台、本地优先、模型无关的 **Local Agent Daemon**。它通过 **Cloudflare Tunnel（或自有 HTTPS 反代）+ 标准远程 MCP（Streamable HTTP）+ 内置 OAuth 2.1**，让你把本机授权目录的代码仓库、Git 与终端能力安全接入 **远程Agent**（同时兼容 Gemini web、ChatGPT Web、Claude Web、Muse 及本地 MCP 客户端等Agent），并且所有写入与高风险命令都必须经过本机实时人工审批。
 
 ---
 
@@ -23,7 +23,7 @@ NodeBridge 是基于 Go 1.24 与官方 MCP Go SDK 构建的跨平台、本地优
 
 开始前请确认本机满足以下条件：
 
-1. **Go 1.24+**：用于从源码编译 `nodebridge` 单二进制程序。
+1. **Go 1.24+**：用于从源码编译 `qshan` 单二进制程序。
 2. **公网 HTTPS 通道（二选一）**：
    - **推荐（零域名 1 分钟上手）**：安装 Cloudflare 官方客户端 `cloudflared`，使用 Quick Tunnel 自动获得临时 `https://*.trycloudflare.com` 公网入口。
    - **进阶（固定域名）**：Cloudflare Named Tunnel，或自备 Tailscale Funnel / Caddy / Nginx / FRP HTTPS 反代。
@@ -36,20 +36,20 @@ NodeBridge 是基于 Go 1.24 与官方 MCP Go SDK 构建的跨平台、本地优
 
 以下演示最快的 **Cloudflare Quick Tunnel** 方式，无需购买域名，约 3 分钟即可跑通。
 
-### 第 1 步：克隆并编译 NodeBridge
+### 第 1 步：克隆并编译 qshan
 
 **Windows (PowerShell)：**
 ```powershell
-git clone https://github.com/maple525866/NodeBridge.git
-cd NodeBridge
-go build -o nodebridge.exe ./cmd/nodebridge
+git clone https://github.com/maple525866/qshan.git
+cd qshan
+go build -o qshan.exe ./cmd/qshan
 ```
 
 **macOS / Linux：**
 ```bash
-git clone https://github.com/maple525866/NodeBridge.git
-cd NodeBridge
-go build -o nodebridge ./cmd/nodebridge
+git clone https://github.com/maple525866/qshan.git
+cd qshan
+go build -o qshan ./cmd/qshan
 ```
 
 ### 第 2 步：安装 `cloudflared`
@@ -60,39 +60,39 @@ go build -o nodebridge ./cmd/nodebridge
 
 ### 第 3 步：初始化配置并授权本地项目目录
 
-将下方路径替换为你希望 Gemini 访问的**本机项目目录**（NodeBridge 仅允许访问此处明确授权的工作区，严禁直接授权整个磁盘或用户主目录）：
+将下方路径替换为你希望 Gemini 访问的**本机项目目录**（qshan 仅允许访问此处明确授权的工作区，严禁直接授权整个磁盘或用户主目录）：
 
 **Windows (PowerShell)：**
 ```powershell
-.\nodebridge.exe init --config nodebridge.yaml --workspace "D:\projects\my-app" --relay-mode cloudflared_quick
+.\qshan.exe init --config qshan.yaml --workspace "D:\projects\my-app" --relay-mode cloudflared_quick
 ```
 
 **macOS / Linux：**
 ```bash
-./nodebridge init --config nodebridge.yaml --workspace "/Users/you/projects/my-app" --relay-mode cloudflared_quick
+./qshan init --config qshan.yaml --workspace "/Users/you/projects/my-app" --relay-mode cloudflared_quick
 ```
 
-该命令会自动生成 `nodebridge.yaml`，内置高熵随机 `mcp_token` 与 `admin_token`，并自动开启 `oauth.enabled: true`。
+该命令会自动生成 `qshan.yaml`，内置高熵随机 `mcp_token` 与 `admin_token`，并自动开启 `oauth.enabled: true`。
 
-> **安全提示**：`nodebridge.yaml` 包含本机管理密钥，切勿提交到任何 Git 仓库或分享给他人。如需授权多个项目目录，可在 `nodebridge.yaml` 的 `workspaces` 列表中追加条目（详见 [configs/nodebridge.example.yaml](./configs/nodebridge.example.yaml)）。
+> **安全提示**：`qshan.yaml` 包含本机管理密钥，切勿提交到任何 Git 仓库或分享给他人。如需授权多个项目目录，可在 `qshan.yaml` 的 `workspaces` 列表中追加条目（详见 [configs/qshan.example.yaml](./configs/qshan.example.yaml)）。
 
 ### 第 4 步：启动守护进程并执行自检
 
 在当前终端启动常驻守护进程（保持窗口开启）：
 
 ```bash
-# Windows 使用 .\nodebridge.exe，macOS / Linux 使用 ./nodebridge
-./nodebridge daemon --config nodebridge.yaml
+# Windows 使用 .\qshan.exe，macOS / Linux 使用 ./qshan
+./qshan daemon --config qshan.yaml
 ```
 
-启动后，NodeBridge 会监听两个**仅限本机回环**的端口，并通过 `cloudflared` 建立加密出站隧道：
+启动后，qshan 会监听两个**仅限本机回环**的端口，并通过 `cloudflared` 建立加密出站隧道：
 - **本地 MCP 端点**：`http://127.0.0.1:18765/mcp`（由隧道安全转发至公网 HTTPS）
 - **本地 Web 安全控制台**：`http://127.0.0.1:18766/`（绝不暴露公网）
 
 打开**第二个终端窗口**，等待几秒隧道就绪后执行一键自检：
 
 ```bash
-./nodebridge doctor --config nodebridge.yaml
+./qshan doctor --config qshan.yaml
 ```
 
 确认以下检查项全部显示 `[OK]`：
@@ -104,7 +104,7 @@ go build -o nodebridge ./cmd/nodebridge
 
 ### 第 5 步：登录本地安全控制台并复制公网 MCP URL
 
-1. 打开 `nodebridge.yaml`，复制 `server.admin_token` 的值。
+1. 打开 `qshan.yaml`，复制 `server.admin_token` 的值。
 2. 在本机浏览器访问 `http://127.0.0.1:18766/`，粘贴 `admin_token` 登录。
 3. 在 **「远程安全隧道与公网 MCP 接入」** 卡片中，复制生成的公网 MCP 地址，格式为：
    ```text
@@ -115,7 +115,7 @@ go build -o nodebridge ./cmd/nodebridge
 
 1. 打开 **Gemini 网页端**（`gemini.google.com`），进入自定义应用 / 连接器（Custom MCP Server）配置界面。
 2. 填入第 5 步复制的公网 MCP URL（`https://<domain>/mcp`），保存并点击连接 / 授权。
-3. Gemini 会自动完成 OAuth 2.1 发现、动态客户端注册（RFC 7591 DCR）并跳转到 NodeBridge 的公网授权确认页（`/oauth/authorize`）。
+3. Gemini 会自动完成 OAuth 2.1 发现、动态客户端注册（RFC 7591 DCR）并跳转到 qshan 的公网授权确认页（`/oauth/authorize`）。
 4. 出于安全设计，**公网授权页绝不会要求你输入 `admin_token`**，请任选以下两种零凭据方式完成绑定：
 
    - **方式 A：本地控制台一键批准（推荐）**
@@ -127,7 +127,7 @@ go build -o nodebridge ./cmd/nodebridge
    - **方式 B：5 分钟一次性配对码**
      1. 在本机控制台「一次性短期配对码（OAuth 绑定）」卡片点击 **生成 5 分钟配对码**，或在本地终端执行：
         ```bash
-        ./nodebridge pair --config nodebridge.yaml --readonly --workspaces default
+        ./qshan pair --config qshan.yaml --readonly --workspaces default
         ```
      2. 将生成的一次性配对码粘贴到公网授权页并提交即可（单次消费、5 分钟过期、带 IP 限流）。
 
@@ -142,7 +142,7 @@ go build -o nodebridge ./cmd/nodebridge
 直接在 Gemini 对话框提问，例如：
 > 请列出我本地 `default` 工作区的目录结构，阅读核心入口代码并查看当前 `git status` 和 `git diff`，总结最近改了什么、有没有潜在 Bug。
 
-Gemini 会自动调用 `workspace.list`、`workspace.read`、`workspace.search`、`git.status`、`git.diff`，无需人工逐次确认，同时 NodeBridge 会自动屏蔽 `.env`、私钥、`.ssh/` 等敏感文件。
+Gemini 会自动调用 `workspace.list`、`workspace.read`、`workspace.search`、`git.status`、`git.diff`，无需人工逐次确认，同时 qshan 会自动屏蔽 `.env`、私钥、`.ssh/` 等敏感文件。
 
 ### 2. 代码修改与运行测试（L1 / L2，本机实时人工审批）
 
@@ -159,7 +159,7 @@ Gemini 会自动调用 `workspace.list`、`workspace.read`、`workspace.search`�
 
 ### 3. 快捷权限与目录控制（可选：全部权限 & 默认全部目录）
 
-在本地安全控制台（`http://127.0.0.1:18766/`）顶部 **「Agent 快捷权限与目录控制」** 面板中，提供了两个实时生效并自动持久化（保存于 `data/security_mode.json`，重启后该持久化状态优先于 `nodebridge.yaml` 中的默认值并打印启动提示）的快捷勾选开关：
+在本地安全控制台（`http://127.0.0.1:18766/`）顶部 **「Agent 快捷权限与目录控制」** 面板中，提供了两个实时生效并自动持久化（保存于 `data/security_mode.json`，重启后该持久化状态优先于 `qshan.yaml` 中的默认值并打印启动提示）的快捷勾选开关：
 
 - **全部权限（免审批自由执行）**：勾选后免除所有常规操作的逐次人工审批（包括 `workspace.patch`、`git.apply_patch` 与 `terminal.start`），同时自动放行当前未过期的挂起审批单，让 Agent 流畅连续执行。**一键急停（暂停新任务 / 强杀全部任务）始终保持最高优先级**；通过 OAuth 绑定时显式限制为「只读」的远程客户端仍受只读护栏约束，不会被全局全权限静默突破。
 - **默认全部目录（不限单工作区）**：勾选后解除单一工作区根目录隔离，Agent 可在 `workspace.*`、`git.*`（支持可选 `path` 参数）及 `terminal.start`（`cwd`）中直接传入宿主机任意普通目录的绝对路径（支持 Windows 跨盘符），且 `workspace_id` 可留空或直接填目标目录路径。
@@ -168,7 +168,7 @@ Gemini 会自动调用 `workspace.list`、`workspace.read`、`workspace.search`�
 > 即使**同时勾选「全部权限」和「默认全部目录」**，文件系统工具（`workspace.*` / `git.*`，含符号链接解析与补丁预检）仍强制执行以下硬保护规则，**永久隐藏且禁止查看、列出、搜索、读取或修改（CRUD）**；同时终端命令层对直接访问敏感路径和 `-EncodedCommand` 执行静态拦截，并配合输出流式实时脱敏兜底（注意：在开启全权限自由执行本机任意脚本/Shell 时，无 OS 沙箱前提下命令静态拦截属纵深防御层，请仅对可信会话开启全权限）：
 > - **敏感密钥目录**：`.ssh`、`.gnupg`、`.aws`、`.kube`（目录本身及内部所有文件，列出父目录时自动隐藏）
 > - **私钥与密钥库文件**：`id_rsa*`、`id_ed25519*`、`id_ecdsa*`、`id_dsa*`、`authorized_keys`、`*.pem`、`*.key`、`*.ppk`、`*.p12`、`*.pfx`、`*.jks`、`*.keystore`、`*.kdbx`
-> - **凭证与网关自身配置**：`.env`、`.env.*`、`.docker/config.json`、`.netrc`、`_netrc`、`.git-credentials`、`.npmrc`、`.pypirc`、`credentials.json`、`nodebridge.yaml`（`*secret*` 默认通过 `global_deny_globs` 拦截）
+> - **凭证与网关自身配置**：`.env`、`.env.*`、`.docker/config.json`、`.netrc`、`_netrc`、`.git-credentials`、`.npmrc`、`.pypirc`、`credentials.json`、`qshan.yaml`（`*secret*` 默认通过 `global_deny_globs` 拦截）
 > - **终端输出流式实时脱敏兜底**：若任意子进程向 `stdout`/`stderr` 输出 OpenSSH / PEM / PGP / PuTTY 私钥块（含分片与截断）或明确格式的云端/平台密钥令牌，返回给 Agent 与落盘摘要前均会以单调递增流式状态机实时替换为 `[REDACTED_PRIVATE_KEY]` / `[REDACTED_SECRET]`。
 
 ---
@@ -189,7 +189,7 @@ Quick Tunnel 每次重启 Daemon 都会分配新的临时域名，适合快速�
    # macOS / Linux
    export CLOUDFLARE_TUNNEL_TOKEN="eyJhIjoi..."
    ```
-3. 修改 `nodebridge.yaml`：
+3. 修改 `qshan.yaml`：
    ```yaml
    relay:
      mode: "cloudflared_named"
@@ -219,18 +219,18 @@ oauth:
 ```powershell
 # Windows（以管理员身份运行将注册为原生 Windows Service，支持重启未登录桌面即自启；
 # 普通终端运行将免提权注册为无黑框计划任务，登录桌面后静默自启）
-.\nodebridge.exe daemon --config nodebridge.yaml
+.\qshan.exe daemon --config qshan.yaml
 ```
 
 ```bash
 # macOS / Linux（默认注册用户级 LaunchAgent / systemd --user；加 --scope system 配合 sudo 可支持未登录开机自启）
-./nodebridge daemon --config nodebridge.yaml
+./qshan daemon --config qshan.yaml
 ```
 
 关键特性说明：
 - **环境变量重启保活**：若配置了 `tunnel_token: "env:CLOUDFLARE_TUNNEL_TOKEN"`，自动交接时会安全捕获该变量与当前 `PATH`（含 `cloudflared` 路径）并写入 `0600` 权限的 `data/service/service.env`（已纳入内核密钥硬保护红线，Agent 永远不可读取），确保主机重启后不丢 Token。
-- **日志轮转与前台调试**：后台守护进程日志自动写入 `data/logs/daemon.log`（按大小自动轮转），可通过 `nodebridge service logs --config nodebridge.yaml` 查看；如需临时留在前台终端看实时输出，附加 `--foreground` 即可（不会修改系统自启动项）。
-- **控制台与 CLI 一体化管理**：在本地控制台 `http://127.0.0.1:18766/` 的「远程安全隧道与公网 MCP 接入」卡片中可直接查看守护状态，并点击 **「重启服务」** 或 **「取消开机自启并停止守护」**；也可通过 `nodebridge service status / restart / stop / uninstall` 管理（在 `nodebridge.yaml` 中设置 `service.auto_register: false` 可关闭自动交接）。
+- **日志轮转与前台调试**：后台守护进程日志自动写入 `data/logs/daemon.log`（按大小自动轮转），可通过 `qshan service logs --config qshan.yaml` 查看；如需临时留在前台终端看实时输出，附加 `--foreground` 即可（不会修改系统自启动项）。
+- **控制台与 CLI 一体化管理**：在本地控制台 `http://127.0.0.1:18766/` 的「远程安全隧道与公网 MCP 接入」卡片中可直接查看守护状态，并点击 **「重启服务」** 或 **「取消开机自启并停止守护」**；也可通过 `qshan service status / restart / stop / uninstall` 管理（在 `qshan.yaml` 中设置 `service.auto_register: false` 可关闭自动交接）。
 
 更多细节可参阅 [docs/cloud-client-setup.md](./docs/cloud-client-setup.md)。
 
@@ -254,7 +254,7 @@ oauth:
 
 ### 四层本地安全防线
 
-1. **目录边界与不可绕过的密钥硬保护**：默认通过 `EvalSymlinks` 严格锁定授权工作区防逃逸，Windows 拦截 UNC/设备路径/ADS/保留名；可按需勾选「默认全部目录」控制任意普通目录，但 `.ssh`/`.gnupg`/`.aws`/`.kube`、`id_rsa*`/`id_ed25519*`、`*.pem`/`*.key`/`*.ppk`、`.env`、`nodebridge.yaml` 等密钥与凭据始终处于不可绕过的硬保护红线内，永久禁止查看与 CRUD。
+1. **目录边界与不可绕过的密钥硬保护**：默认通过 `EvalSymlinks` 严格锁定授权工作区防逃逸，Windows 拦截 UNC/设备路径/ADS/保留名；可按需勾选「默认全部目录」控制任意普通目录，但 `.ssh`/`.gnupg`/`.aws`/`.kube`、`id_rsa*`/`id_ed25519*`、`*.pem`/`*.key`/`*.ppk`、`.env`、`qshan.yaml` 等密钥与凭据始终处于不可绕过的硬保护红线内，永久禁止查看与 CRUD。
 2. **分层命令策略（L0–L3）与全权限模式**：默认 `git status/diff` 等 L0 只读免审，`go test`/`npm test` 等 L1 可按工作区限时批授，未知程序、包安装与显式 `use_shell=true` 强制 L2 逐次人工审批，`sudo`/`shutdown`/`diskpart`/`curl | sh` 等 L3 硬拒绝；可按需在控制台勾选「全部权限」免审批自由执行，但命令层仍硬拒绝直接访问 SSH 私钥与密钥目录。
 3. **客户端最小权限隔离**：支持为每个云端 OAuth 客户端独立限定只读/读写模式与允许访问的工作区子集，公网 Host 精确白名单防止 DNS Rebinding，令牌落盘仅存 SHA-256 哈希，Refresh Token 轮换含重放检测。
 4. **终端私钥实时脱敏、审计与分层急停（Kill Switch）**：终端 `stdout`/`stderr` 与 JSONL 审计日志均内置私钥块及高敏凭据实时脱敏；支持一键暂停新任务、一键强杀全部子进程树、一键断开公网隧道以及单点/全量吊销远程客户端令牌。
@@ -267,56 +267,56 @@ oauth:
 
 ```bash
 # 运行状态与接入自检
-./nodebridge doctor --config nodebridge.yaml
-./nodebridge status --config nodebridge.yaml
-./nodebridge tasks --config nodebridge.yaml
+./qshan doctor --config qshan.yaml
+./qshan status --config qshan.yaml
+./qshan tasks --config qshan.yaml
 
 # 生成限定只读的 5 分钟一次性 OAuth 配对码
-./nodebridge pair --config nodebridge.yaml --readonly --workspaces default
+./qshan pair --config qshan.yaml --readonly --workspaces default
 
 # 隧道控制：查看状态 / 重连 / 一键断开公网接入
-./nodebridge tunnel status --config nodebridge.yaml
-./nodebridge tunnel connect --config nodebridge.yaml
-./nodebridge tunnel disconnect --config nodebridge.yaml
+./qshan tunnel status --config qshan.yaml
+./qshan tunnel connect --config qshan.yaml
+./qshan tunnel disconnect --config qshan.yaml
 
 # 远程客户端治理：查看列表 / 吊销单个客户端 / 吊销全部远程令牌
-./nodebridge clients list --config nodebridge.yaml
-./nodebridge clients revoke --config nodebridge.yaml <client_id>
-./nodebridge clients revoke-all --config nodebridge.yaml
+./qshan clients list --config qshan.yaml
+./qshan clients revoke --config qshan.yaml <client_id>
+./qshan clients revoke-all --config qshan.yaml
 
 # 命令行审批（可替代 Web 控制台操作）
-./nodebridge approve --config nodebridge.yaml --grant-minutes 15 <approval_id>
-./nodebridge reject --config nodebridge.yaml --note "不符合预期" <approval_id>
+./qshan approve --config qshan.yaml --grant-minutes 15 <approval_id>
+./qshan reject --config qshan.yaml --note "不符合预期" <approval_id>
 
 # 快捷权限与目录运行模式（查看 / 切换全部权限免审批与默认全部目录）
-./nodebridge mode --config nodebridge.yaml
-./nodebridge mode --config nodebridge.yaml --full-permissions=true --allow-all-dirs=true
-./nodebridge mode --config nodebridge.yaml --full-permissions=false --allow-all-dirs=false
+./qshan mode --config qshan.yaml
+./qshan mode --config qshan.yaml --full-permissions=true --allow-all-dirs=true
+./qshan mode --config qshan.yaml --full-permissions=false --allow-all-dirs=false
 
 # 一键急停（暂停新任务 + 强杀运行中子进程树 + 可选联动断开隧道）与恢复
-./nodebridge stop-all --config nodebridge.yaml --disconnect-tunnel
-./nodebridge resume --config nodebridge.yaml
+./qshan stop-all --config qshan.yaml --disconnect-tunnel
+./qshan resume --config qshan.yaml
 
 # 开机自启动与系统守护进程管理（状态 / 轮转日志 / 重启 / 停止 / 手动安装或卸载）
-./nodebridge service status --config nodebridge.yaml
-./nodebridge service logs --config nodebridge.yaml --lines 100
-./nodebridge service restart --config nodebridge.yaml
-./nodebridge service stop --config nodebridge.yaml
-./nodebridge service uninstall --config nodebridge.yaml
+./qshan service status --config qshan.yaml
+./qshan service logs --config qshan.yaml --lines 100
+./qshan service restart --config qshan.yaml
+./qshan service stop --config qshan.yaml
+./qshan service uninstall --config qshan.yaml
 ```
 
 ---
 
 ## 七、常见排查问题（FAQ）
 
-1. **`nodebridge doctor` 提示未找到 `cloudflared`**  
-   确认已安装 `cloudflared` 且在终端可执行 `cloudflared --version`，或在 `nodebridge.yaml` 中显式填写 `relay.cloudflared_bin` 的绝对路径。
+1. **`qshan doctor` 提示未找到 `cloudflared`**  
+   确认已安装 `cloudflared` 且在终端可执行 `cloudflared --version`，或在 `qshan.yaml` 中显式填写 `relay.cloudflared_bin` 的绝对路径。
 2. **公网访问返回 `403 forbidden host`**  
-   NodeBridge 启用了精确 Host 白名单防止 DNS Rebinding。使用 `cloudflared_named` 或 `external` 模式时，请确认 `relay.public_url` 与实际公网访问域名完全一致，且反代保留了原始 `Host` 请求头。
+   qshan 启用了精确 Host 白名单防止 DNS Rebinding。使用 `cloudflared_named` 或 `external` 模式时，请确认 `relay.public_url` 与实际公网访问域名完全一致，且反代保留了原始 `Host` 请求头。
 3. **重启 Daemon 后 Gemini 网页端连不上了**  
    如果使用的是 `cloudflared_quick` 临时域名，每次重启都会换新地址，需要在 Gemini 网页端更新 URL 并重新绑定；建议按第四节切换到 `cloudflared_named` 固定域名。
 4. **想立即切断所有云端访问怎么办？**  
-   在本地控制台 `http://127.0.0.1:18766/` 点击 **「一键断开隧道」** 或 **「吊销全部远程令牌」**，或在终端直接执行 `./nodebridge stop-all --config nodebridge.yaml --disconnect-tunnel`。
+   在本地控制台 `http://127.0.0.1:18766/` 点击 **「一键断开隧道」** 或 **「吊销全部远程令牌」**，或在终端直接执行 `./qshan stop-all --config qshan.yaml --disconnect-tunnel`。
 
 ---
 
@@ -327,14 +327,14 @@ oauth:
 如果只想在本机使用而不暴露任何公网隧道：
 
 ```bash
-./nodebridge init --config nodebridge.yaml --workspace /path/to/your/project
-./nodebridge daemon --config nodebridge.yaml
+./qshan init --config qshan.yaml --workspace /path/to/your/project
+./qshan daemon --config qshan.yaml
 ```
 
 支持直接以静态 Bearer Token 连接 `http://127.0.0.1:18765/mcp`，或通过轻量 `stdio` 桥接子命令对接仅支持 stdio 的本地 MCP 客户端：
 
 ```bash
-./nodebridge stdio --config nodebridge.yaml
+./qshan stdio --config qshan.yaml
 ```
 
 ### 运行测试与跨平台构建

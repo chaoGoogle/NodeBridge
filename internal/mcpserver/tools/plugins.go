@@ -11,11 +11,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/plugin"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/core/task"
+	"qshan/internal/plugin"
 )
 
 type funcPlugin struct {
@@ -315,7 +315,7 @@ func buildBuiltinPlugins(d Deps, mgr *plugin.Manager) []plugin.Plugin {
 func registerPluginDiscoveryTool(srv *mcp.Server, d Deps, mgr *plugin.Manager) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "plugins.list",
-		Description: "列出 NodeBridge 所有已加载的内置与外部功能插件及其健康状态（healthy / degraded / disabled / failed）、工具清单与故障隔离统计。",
+		Description: "列出 qshan 所有已加载的内置与外部功能插件及其健康状态（healthy / degraded / disabled / failed）、工具清单与故障隔离统计。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in PluginsListInput) (*mcp.CallToolResult, *PluginsListOutput, error) {
 		start := time.Now()
 		ev := d.Policy.EvaluateTool("plugins.list")

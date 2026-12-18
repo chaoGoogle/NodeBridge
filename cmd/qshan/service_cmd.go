@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/platform/service"
+	"qshan/internal/config"
+	"qshan/internal/platform/service"
 )
 
 type multiStringFlag []string
@@ -61,7 +61,7 @@ func runService(args []string) error {
 
 func printServiceUsage() {
 	fmt.Println(`用法:
-  nodebridge service <子操作> [参数]
+  qshan service <子操作> [参数]
 
 子操作:
   install    安装并立即启动开机自启动系统守护进程（固定域名模式下运行 daemon 也会自动执行）
@@ -75,9 +75,9 @@ func printServiceUsage() {
 
 func runServiceInstall(args []string) error {
 	fs := flag.NewFlagSet("service install", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	scopeFlag := fs.String("scope", "", "安装作用域: auto | user | system（留空取配置 service.scope）")
-	nameFlag := fs.String("name", "", "注册的服务名称（留空取配置 service.name，默认 nodebridge）")
+	nameFlag := fs.String("name", "", "注册的服务名称（留空取配置 service.name，默认 qshan）")
 	runAsUser := fs.String("user", "", "仅 Linux/macOS system 模式：指定运行守护进程的普通系统账号")
 	noStart := fs.Bool("no-start", false, "仅注册开机自启动项，不立即启动后台守护进程")
 	allowQuick := fs.Bool("allow-quick-tunnel", false, "允许为 cloudflared_quick（临时随机域名）强制安装自启动")
@@ -127,9 +127,9 @@ func runServiceInstall(args []string) error {
 
 func runServiceUninstall(args []string) error {
 	fs := flag.NewFlagSet("service uninstall", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	scopeFlag := fs.String("scope", "auto", "卸载作用域: auto | user | system")
-	nameFlag := fs.String("name", "", "服务名称（留空取配置 service.name，默认 nodebridge）")
+	nameFlag := fs.String("name", "", "服务名称（留空取配置 service.name，默认 qshan）")
 	purgeEnv := fs.Bool("purge-env", false, "同时删除持久化的 data/service/service.env 文件")
 	delayMs := fs.Int("delay-ms", 0, "内部选项：延迟指定毫秒后再执行卸载（供 Web 控制台脱离调用）")
 	_ = fs.Parse(args)
@@ -178,7 +178,7 @@ func runServiceUninstall(args []string) error {
 	// 确保在卸载开机自启后，如果本机仍有前台或残留守护进程，也发送优雅退出
 	_ = requestGracefulShutdown(cfg)
 
-	fmt.Printf("已卸载 NodeBridge 开机自启动守护进程（服务名: %s）。\n", svcName)
+	fmt.Printf("已卸载 qshan 开机自启动守护进程（服务名: %s）。\n", svcName)
 	if *purgeEnv {
 		if envRemoved {
 			fmt.Println("已清理受限环境变量文件 service.env。")
@@ -191,7 +191,7 @@ func runServiceUninstall(args []string) error {
 
 func runServiceStart(args []string) error {
 	fs := flag.NewFlagSet("service start", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	scopeFlag := fs.String("scope", "auto", "作用域: auto | user | system")
 	nameFlag := fs.String("name", "", "服务名称")
 	_ = fs.Parse(args)
@@ -224,7 +224,7 @@ func runServiceStart(args []string) error {
 
 func runServiceStop(args []string) error {
 	fs := flag.NewFlagSet("service stop", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	scopeFlag := fs.String("scope", "auto", "作用域: auto | user | system")
 	nameFlag := fs.String("name", "", "服务名称")
 	_ = fs.Parse(args)
@@ -262,7 +262,7 @@ func runServiceStop(args []string) error {
 
 func runServiceRestart(args []string) error {
 	fs := flag.NewFlagSet("service restart", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	scopeFlag := fs.String("scope", "auto", "作用域: auto | user | system")
 	nameFlag := fs.String("name", "", "服务名称")
 	delayMs := fs.Int("delay-ms", 0, "内部选项：延迟指定毫秒后再执行重启（供 Web 控制台脱离调用）")
@@ -306,7 +306,7 @@ func runServiceRestart(args []string) error {
 
 func runServiceStatus(args []string) error {
 	fs := flag.NewFlagSet("service status", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	scopeFlag := fs.String("scope", "auto", "作用域: auto | user | system")
 	nameFlag := fs.String("name", "", "服务名称")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出完整状态")
@@ -350,7 +350,7 @@ func runServiceStatus(args []string) error {
 
 func runServiceLogs(args []string) error {
 	fs := flag.NewFlagSet("service logs", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	lines := fs.Int("lines", 100, "显示末尾日志行数")
 	_ = fs.Parse(args)
 
@@ -371,7 +371,7 @@ func runServiceLogs(args []string) error {
 		}
 		return fmt.Errorf("读取守护日志失败 (%s): %w", logPath, err)
 	}
-	fmt.Printf("=== NodeBridge 守护日志 (%s，末尾 %d 行) ===\n", logPath, len(tail))
+	fmt.Printf("=== qshan 守护日志 (%s，末尾 %d 行) ===\n", logPath, len(tail))
 	for _, line := range tail {
 		fmt.Println(line)
 	}
@@ -395,7 +395,7 @@ func installServiceForConfig(cfg *config.Config, absCfg string, params installSe
 
 	rawExe, err := os.Executable()
 	if err != nil {
-		return service.Status{}, nil, fmt.Errorf("无法定位当前 nodebridge 可执行文件路径: %w", err)
+		return service.Status{}, nil, fmt.Errorf("无法定位当前 qshan 可执行文件路径: %w", err)
 	}
 	absExe, err := service.ValidateExecutablePath(rawExe)
 	if err != nil {
@@ -499,7 +499,7 @@ func installServiceForConfig(cfg *config.Config, absCfg string, params installSe
 	if params.StartNow {
 		attachDaemonHealth(&st, cfg, 8*time.Second)
 		if !st.DaemonHealthy {
-			warnings = append(warnings, fmt.Sprintf("后台守护服务已启动，但 8 秒内暂未探测到 http://%s/healthz 响应，请运行 `nodebridge service logs --config %s` 查看启动详情。", cfg.Server.MCPListen, absCfg))
+			warnings = append(warnings, fmt.Sprintf("后台守护服务已启动，但 8 秒内暂未探测到 http://%s/healthz 响应，请运行 `qshan service logs --config %s` 查看启动详情。", cfg.Server.MCPListen, absCfg))
 		}
 	}
 	return st, warnings, nil
@@ -645,7 +645,7 @@ func printServiceStatus(st service.Status, extraWarnings []string, asJSON bool) 
 		return
 	}
 
-	fmt.Println("=== NodeBridge 开机自启动与系统守护状态 ===")
+	fmt.Println("=== qshan 开机自启动与系统守护状态 ===")
 	fmt.Printf("服务名称:       %s\n", st.ServiceName)
 	fmt.Printf("运行平台/后端:  %s / %s\n", st.Platform, st.Backend)
 	fmt.Printf("安装作用域:     %s (开机未登录即启动: %v)\n", st.Scope, st.BootBeforeLogin)

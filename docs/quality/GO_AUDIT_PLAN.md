@@ -1,7 +1,7 @@
-# NodeBridge Go 项目 100 轮深度规范审查与性能优化计划
+# qshan Go 项目 100 轮深度规范审查与性能优化计划
 
 ## 项目基线
-- **模块名**：`nodebridge`
+- **模块名**：`qshan`
 - **Go 声明版本 / 工具链**：`go 1.24.1`（运行环境 `go1.27.4 linux/amd64`）
 - **代码规模**：约 28,207 行 Go 代码，20 个包，3 个直接依赖（`github.com/modelcontextprotocol/go-sdk v1.4.0`、`golang.org/x/sys v0.40.0`、`gopkg.in/yaml.v3 v3.0.1`），零 CGo。
 - **跨平台目标**：`linux/amd64`、`windows/amd64`、`darwin/arm64`。

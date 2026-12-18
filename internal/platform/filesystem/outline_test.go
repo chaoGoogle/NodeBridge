@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 func TestOutlineGoAndMarkdown(t *testing.T) {

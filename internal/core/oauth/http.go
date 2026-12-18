@@ -105,7 +105,7 @@ func (s *Server) handleProtectedResourceMetadata(w http.ResponseWriter, r *http.
 		"authorization_servers":    []string{base},
 		"bearer_methods_supported": []string{"header"},
 		"scopes_supported":         []string{"mcp:tools", "mcp:read", "mcp:write"},
-		"resource_name":            "NodeBridge Personal Computer Agent Gateway",
+		"resource_name":            "qshan Personal Computer Agent Gateway",
 	})
 }
 
@@ -684,7 +684,7 @@ var authorizePageTmpl = template.Must(template.New("authorize").Parse(`<!DOCTYPE
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NodeBridge OAuth 2.1 客户端绑定确认</title>
+<title>qshan OAuth 2.1 客户端绑定确认</title>
 <style>
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif; background:#0f172a; color:#e2e8f0; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
   .card { max-width:520px; width:100%; background:#1e293b; border:1px solid #334155; border-radius:12px; padding:24px; box-shadow:0 20px 50px rgba(0,0,0,.35); }
@@ -707,8 +707,8 @@ var authorizePageTmpl = template.Must(template.New("authorize").Parse(`<!DOCTYPE
 </head>
 <body>
 <div class="card">
-  <h1>NodeBridge 远程客户端授权确认</h1>
-  <p>以下云端 AI 客户端正在申请绑定您的本地 NodeBridge 安全网关。为保护设备安全，此公网页面<strong>不会</strong>询问您的本地管理令牌（admin_token）。</p>
+  <h1>qshan 远程客户端授权确认</h1>
+  <p>以下云端 AI 客户端正在申请绑定您的本地 qshan 安全网关。为保护设备安全，此公网页面<strong>不会</strong>询问您的本地管理令牌（admin_token）。</p>
 
   <div class="box">
     <div class="row"><span class="k">客户端名称</span><span class="v">{{.Req.ClientName}}</span></div>
@@ -719,7 +719,7 @@ var authorizePageTmpl = template.Must(template.New("authorize").Parse(`<!DOCTYPE
   </div>
 
   <div id="pollStatus" class="status">
-    <strong>方式一（推荐）：</strong>请直接打开您本机的 NodeBridge Web 控制台（127.0.0.1），点击批准此次绑定请求。批准后本页面将自动跳转完成绑定。
+    <strong>方式一（推荐）：</strong>请直接打开您本机的 qshan Web 控制台（127.0.0.1），点击批准此次绑定请求。批准后本页面将自动跳转完成绑定。
   </div>
 
   {{if .ErrMsg}}<div class="err">{{.ErrMsg}}</div>{{end}}
@@ -734,7 +734,7 @@ var authorizePageTmpl = template.Must(template.New("authorize").Parse(`<!DOCTYPE
     </div>
   </form>
 
-  <div class="hint">提示：您可在本地终端运行 <code>nodebridge pair</code> 或在本地控制台一键生成一次性配对码。</div>
+  <div class="hint">提示：您可在本地终端运行 <code>qshan pair</code> 或在本地控制台一键生成一次性配对码。</div>
 </div>
 <script>
 (function() {

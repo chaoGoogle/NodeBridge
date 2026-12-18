@@ -1,4 +1,4 @@
-# NodeBridge 后续演进建议
+# qshan 后续演进建议
 
 ## 已在 PR #6 第二轮追加完成
 - [x] **依赖高危漏洞修复**：升级 `github.com/modelcontextprotocol/go-sdk` 至 `v1.4.1`（同步升级 `github.com/segmentio/encoding` 至 `v0.5.4`），消除 Dependabot 告警 #1 与 #2。

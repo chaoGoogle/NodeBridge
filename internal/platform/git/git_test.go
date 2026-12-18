@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/platform/filesystem"
+	"qshan/internal/config"
+	"qshan/internal/platform/filesystem"
 )
 
 func TestGitAdapterStatusDiffAndApplyPatchSecurity(t *testing.T) {

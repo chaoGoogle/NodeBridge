@@ -14,10 +14,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/oauth"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/mcpserver/tools"
-	"nodebridge/internal/transport/relay"
+	"qshan/internal/core/oauth"
+	"qshan/internal/core/session"
+	"qshan/internal/mcpserver/tools"
+	"qshan/internal/transport/relay"
 )
 
 // GatewayConfig 定义 MCP HTTP 网关的安全校验、OAuth 2.1 与远程隧道联动选项。
@@ -35,10 +35,10 @@ func NewMCPServer(version string, deps tools.Deps) *mcp.Server {
 		version = "0.2.0"
 	}
 	srv := mcp.NewServer(&mcp.Implementation{
-		Name:    "nodebridge",
+		Name:    "qshan",
 		Version: version,
 	}, &mcp.ServerOptions{
-		Instructions: `NodeBridge 是用户本机的模块化安全 MCP 执行网关（一切皆插件 + 故障隔离）。
+		Instructions: `qshan 是用户本机的模块化安全 MCP 执行网关（一切皆插件 + 故障隔离）。
 为保证有逻辑、可追踪、高质量地完成开发与排错任务，请优先遵循以下标准工程闭环（Hermes 风格双层记忆 + 分步进度）：
 1. 【上下文初始化】开始复杂任务前，先调用 system.info、memory.get 与 skills.list：了解宿主机环境与工作区，复用历史项目记忆，若存在匹配技能则用 skills.get 读取标准 SOP。
 2. 【立项与实时进度】对多步骤任务，先调用 plan.set 拆解有序步骤（status: pending/in_progress/done/failed/skipped），每完成一步立即调用 plan.set 更新状态与备注，让用户在本机控制台实时看到进度条。
@@ -68,7 +68,7 @@ func registerBuiltinPrompts(srv *mcp.Server) {
 		}
 		text := fmt.Sprintf("请在工作区 `%s` 完成以下开发任务：%s\n\n严格按以下步骤执行：\n1. 调用 `memory.get(workspace_id=%q)` 和 `skills.list()` 读取项目背景与已有技能 SOP；\n2. 调用 `plan.set` 拆解清晰步骤并在每步推进时更新状态；\n3. 用 `workspace.outline` + `workspace.read` 精准定位代码，再用 `workspace.patch` / `workspace.write` 实现；\n4. 用 `checks.run` 并发运行构建与测试验证；\n5. 全部通过后将所有步骤标为 `done`，必要时用 `memory.save` 或 `skills.save` 沉淀经验。", ws, taskText, ws)
 		return &mcp.GetPromptResult{
-			Description: "NodeBridge 标准功能开发工作流",
+			Description: "qshan 标准功能开发工作流",
 			Messages: []*mcp.PromptMessage{
 				{Role: "user", Content: &mcp.TextContent{Text: text}},
 			},
@@ -90,7 +90,7 @@ func registerBuiltinPrompts(srv *mcp.Server) {
 		}
 		text := fmt.Sprintf("请在工作区 `%s` 排查并修复以下问题：%s\n\n严格按以下步骤执行：\n1. 调用 `memory.get(workspace_id=%q)` 与 `git.status` / `git.log` 了解近期变更；\n2. 调用 `plan.set` 制定排错与修复步骤；\n3. 用 `workspace.search` / `workspace.outline` / `workspace.read` 定位根因，优先补齐复现测试再做最小改动修复；\n4. 用 `checks.run` 并发运行静态检查与回归测试；\n5. 修复完成后更新 `plan.set` 为全部 `done`，并将根因与避坑点写入 `memory.save`。", ws, symptom, ws)
 		return &mcp.GetPromptResult{
-			Description: "NodeBridge 标准 Bug 修复工作流",
+			Description: "qshan 标准 Bug 修复工作流",
 			Messages: []*mcp.PromptMessage{
 				{Role: "user", Content: &mcp.TextContent{Text: text}},
 			},
@@ -110,7 +110,7 @@ func registerBuiltinPrompts(srv *mcp.Server) {
 		}
 		text := fmt.Sprintf("请对工作区 `%s` 的近期改动执行只读代码审查：\n1. 调用 `plan.set` 建立审查步骤；\n2. 调用 `git.status` 与 `git.diff` 查看全部改动；\n3. 对关键改动文件调用 `workspace.outline` 与 `workspace.read` 核对完整上下文；\n4. 按严重级别（Critical/High/Medium/Low）输出具体文件行号、触发场景与最小修复建议，不修改任何文件；\n5. 更新 `plan.set` 为全部 `done`。", ws)
 		return &mcp.GetPromptResult{
-			Description: "NodeBridge 标准只读代码审查工作流",
+			Description: "qshan 标准只读代码审查工作流",
 			Messages: []*mcp.PromptMessage{
 				{Role: "user", Content: &mcp.TextContent{Text: text}},
 			},
@@ -151,7 +151,7 @@ func NewHTTPHandler(srv *mcp.Server, cfg GatewayConfig) http.Handler {
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"status":        "ok",
-			"service":       "nodebridge",
+			"service":       "qshan",
 			"version":       cfg.Version,
 			"oauth_enabled": cfg.OAuthServer != nil,
 			"relay":         relaySt,
@@ -210,9 +210,9 @@ func NewHTTPHandler(srv *mcp.Server, cfg GatewayConfig) http.Handler {
 		if cfg.AuthProvider != nil {
 			principal, err := cfg.AuthProvider.Authenticate(r)
 			if err != nil {
-				wwwAuth := `Bearer realm="nodebridge"`
+				wwwAuth := `Bearer realm="qshan"`
 				if cfg.OAuthServer != nil {
-					wwwAuth = fmt.Sprintf(`Bearer realm="nodebridge", resource_metadata="%s"`, cfg.OAuthServer.ResourceMetadataURL(r))
+					wwwAuth = fmt.Sprintf(`Bearer realm="qshan", resource_metadata="%s"`, cfg.OAuthServer.ResourceMetadataURL(r))
 				}
 				w.Header().Set("WWW-Authenticate", wwwAuth)
 				w.Header().Set("Content-Type", "application/json")

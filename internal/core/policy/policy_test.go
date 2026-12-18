@@ -3,7 +3,7 @@ package policy
 import (
 	"testing"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 func TestCommandPolicyClassification(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/mcpserver/tools"
-	"nodebridge/internal/transport/relay"
+	"qshan/internal/core/session"
+	"qshan/internal/mcpserver/tools"
+	"qshan/internal/transport/relay"
 )
 
 type stubRelayConnector struct {
@@ -135,7 +135,7 @@ func TestHTTPHandlerHealthzHostOriginAndAuth(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("missing auth expected 401, got %d", rec.Code)
 	}
-	if !strings.Contains(rec.Header().Get("WWW-Authenticate"), `Bearer realm="nodebridge"`) {
+	if !strings.Contains(rec.Header().Get("WWW-Authenticate"), `Bearer realm="qshan"`) {
 		t.Fatalf("expected WWW-Authenticate header, got %q", rec.Header().Get("WWW-Authenticate"))
 	}
 

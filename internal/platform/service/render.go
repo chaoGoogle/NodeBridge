@@ -22,7 +22,7 @@ func RenderSystemdUnit(opts InstallOptions, scope Scope) string {
 
 	var sb strings.Builder
 	sb.WriteString("[Unit]\n")
-	sb.WriteString(fmt.Sprintf("Description=NodeBridge Local Agent Gateway (%s)\n", sanitizeUnitValue(opts.ServiceName)))
+	sb.WriteString(fmt.Sprintf("Description=qshan Local Agent Gateway (%s)\n", sanitizeUnitValue(opts.ServiceName)))
 	if scope == ScopeSystem {
 		sb.WriteString("After=network-online.target\n")
 		sb.WriteString("Wants=network-online.target\n")
@@ -52,7 +52,7 @@ func RenderSystemdUnit(opts InstallOptions, scope Scope) string {
 
 // LaunchdLabel 返回 macOS launchd 服务标签。
 func LaunchdLabel(serviceName string) string {
-	return "io.nodebridge." + serviceName
+	return "io.qshan." + serviceName
 }
 
 // RenderLaunchdPlist 生成 macOS launchd LaunchAgent / LaunchDaemon plist 文件内容。
@@ -108,9 +108,9 @@ func RenderLaunchdPlist(opts InstallOptions, scope Scope) string {
 // WindowsTaskName 生成规范化的 Windows 任务计划程序任务名称。
 func WindowsTaskName(serviceName string) string {
 	if serviceName == "" || strings.EqualFold(serviceName, DefaultServiceName) {
-		return "NodeBridge"
+		return "qshan"
 	}
-	return "NodeBridge-" + serviceName
+	return "qshan-" + serviceName
 }
 
 // RenderWindowsTaskXML 生成 Windows 任务计划程序 1.2 XML 定义（支持无黑框运行、电池不中断、永不超时与崩溃自动重启）。
@@ -145,7 +145,7 @@ func RenderWindowsTaskXML(opts InstallOptions, userID string, conhostPath string
 	sb.WriteString(`<?xml version="1.0" encoding="UTF-16"?>` + "\n")
 	sb.WriteString(`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">` + "\n")
 	sb.WriteString("  <RegistrationInfo>\n")
-	sb.WriteString("    <Description>" + xmlEscape("NodeBridge Local Agent Gateway 开机自启动守护进程 ("+opts.ServiceName+")") + "</Description>\n")
+	sb.WriteString("    <Description>" + xmlEscape("qshan Local Agent Gateway 开机自启动守护进程 ("+opts.ServiceName+")") + "</Description>\n")
 	sb.WriteString("  </RegistrationInfo>\n")
 	sb.WriteString("  <Triggers>\n")
 	sb.WriteString(triggerBlock.String())

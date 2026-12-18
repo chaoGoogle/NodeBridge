@@ -15,11 +15,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/platform/process"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/platform/process"
 )
 
 type DesktopClipboardReadInput struct{}
@@ -145,7 +145,7 @@ func registerDesktopTools(srv *mcp.Server, d Deps) {
 		}
 		title := strings.TrimSpace(in.Title)
 		if title == "" {
-			title = "NodeBridge 通知"
+			title = "qshan 通知"
 		}
 		msg := strings.TrimSpace(in.Message)
 		if msg == "" {

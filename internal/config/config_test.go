@@ -7,7 +7,7 @@ import (
 
 func TestDefaultConfigSaveAndLoad(t *testing.T) {
 	tmp := t.TempDir()
-	cfgPath := filepath.Join(tmp, "nodebridge.yaml")
+	cfgPath := filepath.Join(tmp, "qshan.yaml")
 
 	cfg, err := DefaultConfig(tmp)
 	if err != nil {
@@ -90,7 +90,7 @@ func TestRelayAndOAuthConfigValidation(t *testing.T) {
 	if !cfg2.Service.AutoRegisterEnabled() {
 		t.Fatalf("默认应开启固定域名模式自动注册开机自启")
 	}
-	if cfg2.Service.Name != "nodebridge" || cfg2.Service.Scope != "auto" {
+	if cfg2.Service.Name != "qshan" || cfg2.Service.Scope != "auto" {
 		t.Fatalf("Service 默认值异常: %+v", cfg2.Service)
 	}
 	cfg2.Service.Scope = "invalid_scope"

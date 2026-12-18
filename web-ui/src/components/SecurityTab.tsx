@@ -12,6 +12,7 @@ interface Props {
   onDisconnectRelay: () => Promise<void>
   onCreatePairingCode: (readOnly: boolean) => Promise<void>
   onRevokeClient: (clientId: string) => Promise<void>
+  onDeleteClient: (clientId: string) => Promise<void>
   onRevokeAllOAuth: () => Promise<void>
 }
 
@@ -21,11 +22,14 @@ export const SecurityTab = memo(function SecurityTab({
   onDisconnectRelay,
   onCreatePairingCode,
   onRevokeClient,
+  onDeleteClient,
   onRevokeAllOAuth,
 }: Props) {
   const [pairingReadOnly, setPairingReadOnly] = useState(false)
+  const [confirmRevokeAll, setConfirmRevokeAll] = useState(false)
   const relay = state.relay ?? {}
   const clients = state.oauth_clients ?? []
+  const activeClients = clients.filter((c) => !c.revoked)
   const codes = state.pairing_codes ?? []
   const mcpEndpoint =
     relay.mcp_endpoint ||
@@ -159,21 +163,38 @@ export const SecurityTab = memo(function SecurityTab({
           <div className="flex shrink-0 items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
             <div className="flex items-center gap-2">
               <ShieldOff className="h-4 w-4 text-amber-400" />
-              <span className="text-xs font-semibold">已授权客户端 ({clients.length})</span>
+              <span className="text-xs font-semibold">
+                已授权客户端 ({activeClients.length}/{clients.length})
+              </span>
             </div>
-            {clients.length > 0 && (
-              <GlassButton
-                size="sm"
-                material="tinted"
-                className="bg-rose-600/90 text-white"
-                onClick={() => {
-                  if (window.confirm('确认吊销全部已授权 OAuth 客户端及访问令牌？')) {
-                    void onRevokeAllOAuth()
-                  }
-                }}
-              >
-                全部吊销
-              </GlassButton>
+            {activeClients.length > 0 && (
+              confirmRevokeAll ? (
+                <div className="flex items-center gap-1.5">
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-rose-600 text-white"
+                    onClick={() => {
+                      setConfirmRevokeAll(false)
+                      void onRevokeAllOAuth()
+                    }}
+                  >
+                    确认全部吊销
+                  </GlassButton>
+                  <GlassButton size="sm" onClick={() => setConfirmRevokeAll(false)}>
+                    取消
+                  </GlassButton>
+                </div>
+              ) : (
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-rose-600/90 text-white"
+                  onClick={() => setConfirmRevokeAll(true)}
+                >
+                  全部吊销
+                </GlassButton>
+              )
             )}
           </div>
           <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto space-y-1.5 pr-1 nb-scroll text-xs">
@@ -182,22 +203,47 @@ export const SecurityTab = memo(function SecurityTab({
                 暂无已绑定的远程 OAuth 客户端
               </p>
             ) : (
-              clients.map((c) => (
-                <div
-                  key={c.client_id}
-                  className="nb-row flex items-center justify-between gap-2 rounded-xl px-2.5 py-2"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold">{c.client_name || c.client_id}</div>
-                    <div className="text-[10px] text-[var(--muted-foreground)]">
-                      {c.read_only ? '只读' : '读写'} · 令牌 {c.active_tokens ?? 0}
+              clients.map((c) => {
+                const isRevoked = Boolean(c.revoked)
+                return (
+                  <div
+                    key={c.client_id}
+                    className={`nb-row flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 ${isRevoked ? 'opacity-65' : ''}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-semibold">{c.client_name || c.client_id}</span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                            isRevoked
+                              ? 'bg-rose-500/20 text-rose-600 dark:text-rose-300'
+                              : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          {isRevoked ? '已吊销' : '已授权'}
+                        </span>
+                      </div>
+                      <div className="truncate text-[10px] text-[var(--muted-foreground)]">
+                        <span className="font-mono">{c.client_id.slice(0, 15)}</span> · {c.read_only ? '只读' : '读写'} · 令牌 {c.active_tokens ?? 0}
+                      </div>
                     </div>
+                    {isRevoked ? (
+                      <GlassButton size="sm" onClick={() => void onDeleteClient(c.client_id)}>
+                        移除
+                      </GlassButton>
+                    ) : (
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="bg-rose-600/85 text-white"
+                        onClick={() => void onRevokeClient(c.client_id)}
+                      >
+                        吊销
+                      </GlassButton>
+                    )}
                   </div>
-                  <GlassButton size="sm" onClick={() => void onRevokeClient(c.client_id)}>
-                    吊销
-                  </GlassButton>
-                </div>
-              ))
+                )
+              })
             )}
           </div>
         </GlassCard>

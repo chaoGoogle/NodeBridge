@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/platform/process"
-	"nodebridge/internal/platform/service"
-	"nodebridge/internal/plugin"
+	"qshan/internal/config"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/workflow"
+	"qshan/internal/platform/process"
+	"qshan/internal/platform/service"
+	"qshan/internal/plugin"
 )
 
 // AttachSetupControl 注入当前配置文件路径与配置对象，供控制台图形化完成环境检测、目录选择、工作区管理和一键部署。
@@ -366,7 +366,7 @@ func (s *Server) handlePickFolder(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = decodeOptionalJSON(http.MaxBytesReader(w, r.Body, 16*1024), &body)
 	if strings.TrimSpace(body.Title) == "" {
-		body.Title = "选择要授权给 NodeBridge 的本地项目目录"
+		body.Title = "选择要授权给 qshan 的本地项目目录"
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 180*time.Second)
@@ -440,7 +440,7 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {
 	}
 }
 
-// handleWorkspaces 支持在 Web UI 中图形化新增、修改或删除授权工作区（实时生效并持久化到 nodebridge.yaml）。
+// handleWorkspaces 支持在 Web UI 中图形化新增、修改或删除授权工作区（实时生效并持久化到 qshan.yaml）。
 func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 	s.modeMu.Lock()
 	cfgPath := s.cfgPath
@@ -561,6 +561,9 @@ func (s *Server) handleWorkspaces(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "写入配置文件失败: " + err.Error()})
 			return
 		}
+		if s.mcpCache != nil {
+			s.mcpCache.InvalidateNamespace(id)
+		}
 		s.broker.EmitEvent("workspaces_updated", s.fsMgr.Workspaces())
 		writeJSON(w, http.StatusOK, map[string]any{"workspaces": s.fsMgr.Workspaces()})
 	default:
@@ -660,7 +663,7 @@ func (s *Server) handleSetupDeploy(w http.ResponseWriter, r *http.Request) {
 	saveErr := config.Save(cfgPath, cfg)
 	s.modeMu.Unlock()
 	if saveErr != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "保存 nodebridge.yaml 失败: " + saveErr.Error()})
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "保存 qshan.yaml 失败: " + saveErr.Error()})
 		return
 	}
 
@@ -684,11 +687,11 @@ func (s *Server) handleSetupDeploy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
 		"restarted": restarted,
-		"message":   "配置已保存至 nodebridge.yaml" + ternaryStr(restarted, "，正在自动重启守护进程使新隧道生效...", "。"),
+		"message":   "配置已保存至 qshan.yaml" + ternaryStr(restarted, "，正在自动重启守护进程使新隧道生效...", "。"),
 	})
 }
 
-// handleServiceLogs 读取守护进程日志末尾 N 行，替代 `nodebridge service logs`。
+// handleServiceLogs 读取守护进程日志末尾 N 行，替代 `qshan service logs`。
 func (s *Server) handleServiceLogs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.WriteHeader(http.StatusMethodNotAllowed)

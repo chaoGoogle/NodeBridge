@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/session"
+	"qshan/internal/config"
+	"qshan/internal/core/session"
 )
 
 // Client 描述通过 DCR 或预配置注册的 OAuth 2.1 客户端及其权限边界。
@@ -451,6 +451,25 @@ func (s *Server) RevokeClient(clientID string) error {
 	s.revokeClientTokensLocked(cli.ClientID, now)
 	cli.Revoked = true
 	cli.RevokedAt = now
+	if err := s.saveStateLocked(); err != nil {
+		return err
+	}
+	s.broadcastLocked(Event{Type: "oauth_clients_updated", Payload: s.listClientsLocked(now)})
+	return nil
+}
+
+// DeleteClient 彻底移除已吊销的客户端记录及其关联令牌。
+func (s *Server) DeleteClient(clientID string) error {
+	now := time.Now().UTC()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	id := strings.TrimSpace(clientID)
+	if _, ok := s.clients[id]; !ok {
+		return fmt.Errorf("客户端 %q 不存在", clientID)
+	}
+	s.revokeClientTokensLocked(id, now)
+	delete(s.clients, id)
 	if err := s.saveStateLocked(); err != nil {
 		return err
 	}

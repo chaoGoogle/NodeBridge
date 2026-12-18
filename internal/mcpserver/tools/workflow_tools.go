@@ -10,12 +10,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/platform/filesystem"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/core/task"
+	"qshan/internal/core/workflow"
+	"qshan/internal/platform/filesystem"
 )
 
 // --- 结构化工程流工具 Schema ---
@@ -120,7 +120,7 @@ func registerWorkflowTools(srv *mcp.Server, d Deps) {
 		if err := authorizePrincipal(ctx, d, "workspace.outline", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
 			return nil, nil, err
 		}
-		cacheKey := fmt.Sprintf("outline|%s|%s", in.WorkspaceID, in.Path)
+		cacheKey := fmt.Sprintf("outline|%s|%s", cacheNamespace(in.WorkspaceID), in.Path)
 		if d.Cache != nil {
 			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
 				if cachedRes, ok2 := cachedVal.(*filesystem.OutlineResult); ok2 {
@@ -131,7 +131,7 @@ func registerWorkflowTools(srv *mcp.Server, d Deps) {
 		}
 		res, err := d.FS.Outline(in.WorkspaceID, in.Path)
 		if err == nil && d.Cache != nil {
-			d.Cache.Set(in.WorkspaceID, cacheKey, res, 30*time.Second)
+			d.Cache.Set(cacheNamespace(in.WorkspaceID), cacheKey, res, 180*time.Second)
 		}
 		recordAudit(ctx, d.Audit, "workspace.outline", in.WorkspaceID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		return nil, res, err
@@ -144,6 +144,9 @@ func registerWorkflowTools(srv *mcp.Server, d Deps) {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in PlanSetInput) (*mcp.CallToolResult, *PlanOutput, error) {
 		start := time.Now()
 		ev := d.Policy.EvaluateTool("plan.set")
+		if err := authorizePrincipal(ctx, d, "plan.set", in.WorkspaceID, string(ev.RiskLevel), true, map[string]any{"goal": in.Goal, "steps": len(in.Steps)}, start); err != nil {
+			return nil, nil, err
+		}
 		if d.Workflow == nil {
 			return nil, nil, errors.New("工作流计划引擎未初始化")
 		}
@@ -172,6 +175,9 @@ func registerWorkflowTools(srv *mcp.Server, d Deps) {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in PlanGetInput) (*mcp.CallToolResult, *PlanOutput, error) {
 		start := time.Now()
 		ev := d.Policy.EvaluateTool("plan.get")
+		if err := authorizePrincipal(ctx, d, "plan.get", "", string(ev.RiskLevel), false, in, start); err != nil {
+			return nil, nil, err
+		}
 		if d.Workflow == nil {
 			return nil, nil, errors.New("工作流计划引擎未初始化")
 		}
@@ -187,10 +193,8 @@ func registerWorkflowTools(srv *mcp.Server, d Deps) {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in MemoryGetInput) (*mcp.CallToolResult, *MemoryGetOutput, error) {
 		start := time.Now()
 		ev := d.Policy.EvaluateTool("memory.get")
-		if in.WorkspaceID != "" {
-			if err := authorizePrincipal(ctx, d, "memory.get", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
-				return nil, nil, err
-			}
+		if err := authorizePrincipal(ctx, d, "memory.get", in.WorkspaceID, string(ev.RiskLevel), false, in, start); err != nil {
+			return nil, nil, err
 		}
 		if d.Workflow == nil {
 			return nil, nil, errors.New("工作流记忆存储未初始化")

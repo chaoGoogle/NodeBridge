@@ -12,10 +12,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/platform/process"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/platform/process"
 )
 
 type GitHubListInput struct {
@@ -104,6 +104,15 @@ func registerGitHubTools(srv *mcp.Server, d Deps) {
 		if lim > 50 {
 			lim = 50
 		}
+		cacheKey := fmt.Sprintf("gh_issues|%s|%s|%s|%d", cacheNamespace(resolved.Workspace.ID), resolved.AbsPath, st, lim)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*GitHubListOutput); ok2 {
+					recordAudit(ctx, d.Audit, "github.issues", resolved.Workspace.ID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		raw, err := runGH(ctx, resolved.AbsPath, "issue", "list", "--state", st, "--limit", strconv.Itoa(lim), "--json", "number,title,state,labels,url,updatedAt")
 		recordAudit(ctx, d.Audit, "github.issues", resolved.Workspace.ID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		if err != nil {
@@ -116,7 +125,11 @@ func registerGitHubTools(srv *mcp.Server, d Deps) {
 		if items == nil {
 			items = []map[string]any{}
 		}
-		return nil, &GitHubListOutput{Source: "ext_github", Items: items}, nil
+		out := &GitHubListOutput{Source: "ext_github", Items: items}
+		if d.Cache != nil {
+			d.Cache.Set(cacheNamespace(resolved.Workspace.ID), cacheKey, out, 60*time.Second)
+		}
+		return nil, out, nil
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
@@ -146,6 +159,15 @@ func registerGitHubTools(srv *mcp.Server, d Deps) {
 		if lim > 50 {
 			lim = 50
 		}
+		cacheKey := fmt.Sprintf("gh_prs|%s|%s|%s|%d", cacheNamespace(resolved.Workspace.ID), resolved.AbsPath, st, lim)
+		if d.Cache != nil {
+			if cachedVal, ok := d.Cache.Get(cacheKey); ok {
+				if cachedRes, ok2 := cachedVal.(*GitHubListOutput); ok2 {
+					recordAudit(ctx, d.Audit, "github.prs", resolved.Workspace.ID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, nil)
+					return nil, cachedRes, nil
+				}
+			}
+		}
 		raw, err := runGH(ctx, resolved.AbsPath, "pr", "list", "--state", st, "--limit", strconv.Itoa(lim), "--json", "number,title,state,headRefName,url,updatedAt")
 		recordAudit(ctx, d.Audit, "github.prs", resolved.Workspace.ID, string(ev.RiskLevel), in, "AUTO_ALLOW", "", start, err)
 		if err != nil {
@@ -158,7 +180,11 @@ func registerGitHubTools(srv *mcp.Server, d Deps) {
 		if items == nil {
 			items = []map[string]any{}
 		}
-		return nil, &GitHubListOutput{Source: "ext_github", Items: items}, nil
+		out := &GitHubListOutput{Source: "ext_github", Items: items}
+		if d.Cache != nil {
+			d.Cache.Set(cacheNamespace(resolved.Workspace.ID), cacheKey, out, 60*time.Second)
+		}
+		return nil, out, nil
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{

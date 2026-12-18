@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 // ErrAccessDenied 表示路径越权、命中敏感文件规则或只读工作区写入被拦截。

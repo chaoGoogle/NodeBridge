@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/platform/capability"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/platform/service"
-	"nodebridge/internal/transport/relay"
+	"qshan/internal/config"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/task"
+	"qshan/internal/platform/capability"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/platform/service"
+	"qshan/internal/transport/relay"
 )
 
 type fakeServiceController struct {
@@ -95,7 +95,7 @@ func TestServiceControlEndpoints(t *testing.T) {
 
 	fakeCtrl := &fakeServiceController{
 		status: service.Status{
-			ServiceName:     "nodebridge",
+			ServiceName:     "qshan",
 			Platform:        "windows",
 			Scope:           service.ScopeSystem,
 			Backend:         "windows-service",

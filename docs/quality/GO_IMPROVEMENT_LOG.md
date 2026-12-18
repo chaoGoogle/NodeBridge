@@ -1,4 +1,4 @@
-# NodeBridge 工程改进记录
+# qshan 工程改进记录
 
 ## 核心变更文件清单
 - `internal/core/audit/audit.go`：零分配脱敏快路径、合并正则、UTF-8 安全截断、无泄漏环形缓存
@@ -13,5 +13,5 @@
 - `internal/mcpserver/tools/plugin_docker.go`：2MB 有界缓冲、UTF-8 截断
 - `internal/platform/filesystem/path.go`：引用计数路径锁自动回收
 - `internal/transport/relay/relay.go`：`sync.Once` 防止重复关闭 panic、替换 `time.After`
-- `cmd/nodebridge/main.go`：配置 `IdleTimeout`、限制 `callAdminAPI` 响应读取大小
+- `cmd/qshan/main.go`：配置 `IdleTimeout`、限制 `callAdminAPI` 响应读取大小
 - 新增测试与基准：`audit_bench_test.go`、`audit_regression_test.go`、`policy_bench_test.go`、`manager_bench_test.go`、`oauth_bench_test.go`、`session_test.go`、`store_test.go`、`security_audit_test.go`、`auth_hardening_test.go`

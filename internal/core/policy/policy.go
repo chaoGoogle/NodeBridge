@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 // RiskLevel 表示操作风险等级。
@@ -72,7 +72,7 @@ var combinedSecretAccessPattern = regexp.MustCompile(
 		`authorized_keys|` +
 		`[a-z0-9._\\/-]+\.(?:pem|ppk|p12|pfx|jks|keystore|kdbx)|` +
 		`(?:[a-z0-9._-]+[\\/])*[a-z0-9._-]+\.key|` +
-		`nodebridge\.yaml|service\.env)(?:$|[\s"';,&|<>\)\]\}` + "`" + `])` +
+		`(?:qshan|nodebridge)\.yaml|service\.env)(?:$|[\s"';,&|<>\)\]\}` + "`" + `])` +
 		`)`,
 )
 

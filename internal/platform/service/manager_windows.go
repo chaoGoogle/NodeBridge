@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
-	"nodebridge/internal/platform/process"
+	"qshan/internal/platform/process"
 )
 
 const (
@@ -87,7 +87,7 @@ func Uninstall(opts ControlOptions) error {
 	case ScopeUser:
 		uninstallErr = uninstallWindowsTask(opts)
 	default:
-		return fmt.Errorf("未检测到已安装的 NodeBridge 自启动服务（名称: %s）", name)
+		return fmt.Errorf("未检测到已安装的 qshan 自启动服务（名称: %s）", name)
 	}
 	if uninstallErr != nil {
 		return uninstallErr
@@ -122,7 +122,7 @@ func Start(opts ControlOptions) (Status, error) {
 			return Status{}, fmt.Errorf("启动 Windows 计划任务失败: %w", err)
 		}
 	default:
-		return Status{}, fmt.Errorf("未检测到已安装的 NodeBridge 自启动服务（名称: %s），请先运行 `nodebridge service install`", name)
+		return Status{}, fmt.Errorf("未检测到已安装的 qshan 自启动服务（名称: %s），请先运行 `qshan service install`", name)
 	}
 	return QueryStatus(ControlOptions{
 		ServiceName: name,
@@ -152,7 +152,7 @@ func Stop(opts ControlOptions) (Status, error) {
 	case ScopeUser:
 		stopWindowsTaskGracefully(opts)
 	default:
-		return Status{}, fmt.Errorf("未检测到已安装的 NodeBridge 自启动服务（名称: %s）", name)
+		return Status{}, fmt.Errorf("未检测到已安装的 qshan 自启动服务（名称: %s）", name)
 	}
 	return QueryStatus(ControlOptions{
 		ServiceName: name,
@@ -280,8 +280,8 @@ func installWindowsService(opts InstallOptions) (Status, error) {
 
 	daemonArgs := BuildDaemonArgs(opts)
 	svcCfg := mgr.Config{
-		DisplayName:  fmt.Sprintf("NodeBridge Local Agent Gateway (%s)", opts.ServiceName),
-		Description:  "NodeBridge 个人电脑智能体安全执行网关常驻守护进程（开机自动启动并托管公网隧道）",
+		DisplayName:  fmt.Sprintf("qshan Local Agent Gateway (%s)", opts.ServiceName),
+		Description:  "qshan 个人电脑智能体安全执行网关常驻守护进程（开机自动启动并托管公网隧道）",
 		StartType:    mgr.StartAutomatic,
 		ErrorControl: mgr.ErrorNormal,
 	}

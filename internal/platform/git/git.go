@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/platform/process"
+	"qshan/internal/core/audit"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/platform/process"
 )
 
 const (

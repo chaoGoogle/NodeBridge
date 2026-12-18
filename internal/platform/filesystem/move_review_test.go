@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"nodebridge/internal/config"
+	"qshan/internal/config"
 )
 
 func TestDirectoryMoveChecksMappedDestinationChildren(t *testing.T) {

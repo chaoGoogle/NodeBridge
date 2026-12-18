@@ -1,4 +1,4 @@
-// Command nodebridge 是 Personal Computer Agent Gateway 的本地跨平台常驻执行守护进程与管理 CLI。
+// Command qshan 是 Personal Computer Agent Gateway 的本地跨平台常驻执行守护进程与管理 CLI。
 package main
 
 import (
@@ -22,32 +22,32 @@ import (
 	"syscall"
 	"time"
 
-	"nodebridge/internal/admin"
-	"nodebridge/internal/config"
-	"nodebridge/internal/core/approval"
-	"nodebridge/internal/core/audit"
-	"nodebridge/internal/core/cache"
-	"nodebridge/internal/core/oauth"
-	"nodebridge/internal/core/policy"
-	"nodebridge/internal/core/session"
-	"nodebridge/internal/core/store"
-	"nodebridge/internal/core/task"
-	"nodebridge/internal/core/workflow"
-	"nodebridge/internal/mcpserver"
-	"nodebridge/internal/mcpserver/tools"
-	"nodebridge/internal/platform/capability"
-	"nodebridge/internal/platform/filesystem"
-	"nodebridge/internal/platform/git"
-	"nodebridge/internal/platform/process"
-	"nodebridge/internal/platform/service"
-	"nodebridge/internal/plugin"
-	"nodebridge/internal/transport/relay"
+	"qshan/internal/admin"
+	"qshan/internal/config"
+	"qshan/internal/core/approval"
+	"qshan/internal/core/audit"
+	"qshan/internal/core/cache"
+	"qshan/internal/core/oauth"
+	"qshan/internal/core/policy"
+	"qshan/internal/core/session"
+	"qshan/internal/core/store"
+	"qshan/internal/core/task"
+	"qshan/internal/core/workflow"
+	"qshan/internal/mcpserver"
+	"qshan/internal/mcpserver/tools"
+	"qshan/internal/platform/capability"
+	"qshan/internal/platform/filesystem"
+	"qshan/internal/platform/git"
+	"qshan/internal/platform/process"
+	"qshan/internal/platform/service"
+	"qshan/internal/plugin"
+	"qshan/internal/transport/relay"
 )
 
 const appVersion = "0.2.0"
 
 func main() {
-	// 无参数启动（例如直接双击 nodebridge.exe）自动进入零命令行首次检测、启动并打开 Web 控制台流程
+	// 无参数启动（例如直接双击 qshan.exe）自动进入零命令行首次检测、启动并打开 Web 控制台流程
 	if len(os.Args) < 2 {
 		if err := runUI(nil); err != nil {
 			fmt.Fprintf(os.Stderr, "错误: %v\n", err)
@@ -96,7 +96,7 @@ func main() {
 	case "doctor":
 		err = runDoctor(args)
 	case "version", "-v", "--version":
-		fmt.Printf("nodebridge %s\n", appVersion)
+		fmt.Printf("qshan %s\n", appVersion)
 	case "help", "-h", "--help":
 		printUsage()
 	default:
@@ -114,23 +114,23 @@ func main() {
 // runUI 实现零命令行一键启动：首次运行自动初始化配置，若服务未运行则拉起守护进程，随后自动在浏览器打开 Web 安全控制台（自动填入 admin_token）。
 func runUI(args []string) error {
 	fs := flag.NewFlagSet("ui", flag.ExitOnError)
-	cfgPathFlag := fs.String("config", "", "配置文件路径（留空默认同目录 nodebridge.yaml）")
+	cfgPathFlag := fs.String("config", "", "配置文件路径（留空默认同目录 qshan.yaml）")
 	noBrowser := fs.Bool("no-browser", false, "不自动打开浏览器")
 	_ = fs.Parse(args)
 
 	cfgPath := strings.TrimSpace(*cfgPathFlag)
 	if cfgPath == "" {
 		if exePath, err := os.Executable(); err == nil {
-			candidate := filepath.Join(filepath.Dir(exePath), "nodebridge.yaml")
+			candidate := filepath.Join(filepath.Dir(exePath), "qshan.yaml")
 			if _, statErr := os.Stat(candidate); statErr == nil {
 				cfgPath = candidate
-			} else if _, cwdErr := os.Stat("nodebridge.yaml"); cwdErr == nil {
-				cfgPath = "nodebridge.yaml"
+			} else if _, cwdErr := os.Stat("qshan.yaml"); cwdErr == nil {
+				cfgPath = "qshan.yaml"
 			} else {
 				cfgPath = candidate
 			}
 		} else {
-			cfgPath = "nodebridge.yaml"
+			cfgPath = "qshan.yaml"
 		}
 	}
 	absCfg, err := filepath.Abs(cfgPath)
@@ -138,7 +138,7 @@ func runUI(args []string) error {
 		return err
 	}
 
-	// 首次运行自动初始化 nodebridge.yaml（避免必须手敲 nodebridge init）
+	// 首次运行自动初始化 qshan.yaml（避免必须手敲 qshan init）
 	if _, statErr := os.Stat(absCfg); errors.Is(statErr, os.ErrNotExist) {
 		defaultWS := filepath.Dir(absCfg)
 		defCfg, genErr := config.DefaultConfig(defaultWS)
@@ -149,7 +149,7 @@ func runUI(args []string) error {
 		if saveErr := config.Save(absCfg, defCfg); saveErr != nil {
 			return fmt.Errorf("首次运行写入 %s 失败: %w", absCfg, saveErr)
 		}
-		log.Printf("[NodeBridge] 首次运行已自动生成默认配置: %s（授权目录: %s）", absCfg, defaultWS)
+		log.Printf("[qshan] 首次运行已自动生成默认配置: %s（授权目录: %s）", absCfg, defaultWS)
 	}
 
 	// 预加载 service.env 后读取配置（兼容 cloudflared_named + env:CLOUDFLARE_TUNNEL_TOKEN）
@@ -166,7 +166,7 @@ func runUI(args []string) error {
 	probe := &http.Client{Timeout: 2 * time.Second}
 	if resp, pErr := probe.Get(healthURL); pErr == nil {
 		_ = resp.Body.Close()
-		log.Printf("[NodeBridge] 检测到本地守护进程已在线，正在打开 Web 安全控制台: http://%s/", cfg.Server.AdminListen)
+		log.Printf("[qshan] 检测到本地守护进程已在线，正在打开 Web 安全控制台: http://%s/", cfg.Server.AdminListen)
 		if !*noBrowser {
 			openBrowserURL(adminURL)
 		}
@@ -205,13 +205,13 @@ func openBrowserURL(target string) {
 }
 
 func printUsage() {
-	fmt.Println(`NodeBridge - 个人电脑智能体安全执行网关 (Local Agent Daemon)
+	fmt.Println(`qshan - 个人电脑智能体安全执行网关 (Local Agent Daemon)
 
 用法:
-  nodebridge <子命令> [参数]
+  qshan <子命令> [参数]
 
 子命令:
-  init       生成包含随机高熵 Token 的默认配置文件 nodebridge.yaml
+  init       生成包含随机高熵 Token 的默认配置文件 qshan.yaml
   daemon     启动本地常驻守护进程（固定域名模式自动注册开机自启并交接后台守护；支持 --foreground 调试）
   service    管理开机自启动系统守护进程（install | uninstall | start | stop | restart | status | logs）
   stdio      启动轻量 stdio 桥接模式，将 stdin/stdout MCP 请求转发到本地常驻 Daemon
@@ -232,7 +232,7 @@ func printUsage() {
 
 func runInit(args []string) error {
 	fs := flag.NewFlagSet("init", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "输出配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "输出配置文件路径")
 	workspace := fs.String("workspace", ".", "默认授权工作区目录")
 	relayMode := fs.String("relay-mode", config.RelayModeDisabled, "远程通道模式: disabled | cloudflared_quick | cloudflared_named | external")
 	publicURL := fs.String("public-url", "", "固定公网 HTTPS 地址（named/external 模式必填）")
@@ -270,7 +270,7 @@ func runInit(args []string) error {
 
 func runDaemon(args []string) error {
 	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	foreground := fs.Bool("foreground", false, "前台运行，不自动注册开机自启也不交接给系统守护进程（适合调试）")
 	noAutostart := fs.Bool("no-autostart", false, "跳过固定域名模式的开机自启自动注册，直接在当前终端运行")
 	managed := fs.Bool("managed", false, "内部标记：表示当前进程由系统守护管理器拉起")
@@ -333,7 +333,7 @@ func runDaemon(args []string) error {
 	svcName := resolveServiceName(*svcNameFlag, cfg)
 
 	// 固定域名（cloudflared_named / external）长期稳定使用模式：
-	// 直接运行 `nodebridge daemon` 时自动注册开机自启并交接给系统守护进程后台运行（关终端不断、崩溃自动拉起、重启主机自动恢复）。
+	// 直接运行 `qshan daemon` 时自动注册开机自启并交接给系统守护进程后台运行（关终端不断、崩溃自动拉起、重启主机自动恢复）。
 	if !*managed && !*foreground && !*noAutostart &&
 		cfg.Service.AutoRegisterEnabled() && service.IsFixedDomainMode(cfg.Relay.EffectiveMode()) {
 		scopeVal := strings.TrimSpace(*scopeFlag)
@@ -406,7 +406,7 @@ func bootstrapAndExecuteDaemon(hostCtx context.Context, opts daemonBootstrapOpts
 	if opts.envFile != "" {
 		keys, err := service.LoadIntoProcessEnv(opts.envFile)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			log.Printf("[NodeBridge/Service] 加载环境变量文件失败 (%s): %v", opts.envFile, err)
+			log.Printf("[qshan/Service] 加载环境变量文件失败 (%s): %v", opts.envFile, err)
 			return fmt.Errorf("加载服务环境变量文件失败 (%s): %w", opts.envFile, err)
 		}
 		injectedEnvKeys = append(injectedEnvKeys, keys...)
@@ -418,7 +418,7 @@ func bootstrapAndExecuteDaemon(hostCtx context.Context, opts daemonBootstrapOpts
 
 	cfg, err := config.Load(opts.absCfg)
 	if err != nil {
-		log.Printf("[NodeBridge/Service] 加载配置文件失败 (%s): %v", opts.absCfg, err)
+		log.Printf("[qshan/Service] 加载配置文件失败 (%s): %v", opts.absCfg, err)
 		return err
 	}
 
@@ -600,18 +600,18 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 	adminSrv.AttachPluginManager(pluginMgr)
 	adminSrv.AttachCache(mcpCache)
 	adminSrv.AttachServiceControl(newDaemonServiceController(cfg, absCfg, svcName, func(reason string) {
-		log.Printf("[NodeBridge] 收到受控停机指令 (%s)，即将优雅退出...", reason)
+		log.Printf("[qshan] 收到受控停机指令 (%s)，即将优雅退出...", reason)
 		cancel()
 	}))
 
 	mcpLn, err := net.Listen("tcp", cfg.Server.MCPListen)
 	if err != nil {
-		return fmt.Errorf("监听 MCP 地址 %s 失败（请检查是否已有另一个 NodeBridge 实例在运行）: %w", cfg.Server.MCPListen, err)
+		return fmt.Errorf("监听 MCP 地址 %s 失败（请检查是否已有另一个 qshan 实例在运行）: %w", cfg.Server.MCPListen, err)
 	}
 	adminLn, err := net.Listen("tcp", cfg.Server.AdminListen)
 	if err != nil {
 		_ = mcpLn.Close()
-		return fmt.Errorf("监听 Admin 控制台地址 %s 失败（请检查是否已有另一个 NodeBridge 实例在运行）: %w", cfg.Server.AdminListen, err)
+		return fmt.Errorf("监听 Admin 控制台地址 %s 失败（请检查是否已有另一个 qshan 实例在运行）: %w", cfg.Server.AdminListen, err)
 	}
 
 	mcpHTTP := &http.Server{
@@ -639,14 +639,14 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 
 	errCh := make(chan error, 2)
 	go func() {
-		log.Printf("[NodeBridge] MCP Streamable HTTP 已启动: http://%s/mcp", cfg.Server.MCPListen)
+		log.Printf("[qshan] MCP Streamable HTTP 已启动: http://%s/mcp", cfg.Server.MCPListen)
 		if err := mcpHTTP.Serve(mcpLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- fmt.Errorf("MCP HTTP 服务异常退出: %w", err)
 		}
 	}()
 	go func() {
-		log.Printf("[NodeBridge] 本地安全审批控制台已启动: http://%s/", cfg.Server.AdminListen)
-		log.Printf("[NodeBridge] 设备 ID=%s | %s/%s | Git=%v | Shell=%s | 工作区=%d | 全部权限=%v | 全部目录=%v | Relay=%s | OAuth2.1=%v",
+		log.Printf("[qshan] 本地安全审批控制台已启动: http://%s/", cfg.Server.AdminListen)
+		log.Printf("[qshan] 设备 ID=%s | %s/%s | Git=%v | Shell=%s | 工作区=%d | 全部权限=%v | 全部目录=%v | Relay=%s | OAuth2.1=%v",
 			deviceIdent.DeviceID, capInfo.OS, capInfo.Arch, capInfo.GitAvailable, capInfo.DefaultShell,
 			len(cfg.Workspaces), secMode.FullPermissions, secMode.AllowAllDirs, cfg.Relay.EffectiveMode(), oauthSrv != nil)
 		if err := adminHTTP.Serve(adminLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -657,9 +657,9 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 	var serveErr error
 	select {
 	case serveErr = <-errCh:
-		log.Printf("[NodeBridge] HTTP 服务异常退出，正在优雅关闭并终止所有活动子任务: %v", serveErr)
+		log.Printf("[qshan] HTTP 服务异常退出，正在优雅关闭并终止所有活动子任务: %v", serveErr)
 	case <-ctx.Done():
-		log.Println("[NodeBridge] 收到退出信号，正在优雅关闭并终止所有活动子任务...")
+		log.Println("[qshan] 收到退出信号，正在优雅关闭并终止所有活动子任务...")
 	}
 
 	broker.KillAll("Daemon 正在关闭")
@@ -668,7 +668,7 @@ func executeDaemonRuntime(hostCtx context.Context, cfg *config.Config, absCfg, s
 	_ = relayConn.Stop(shutCtx)
 	_ = mcpHTTP.Shutdown(shutCtx)
 	_ = adminHTTP.Shutdown(shutCtx)
-	log.Println("[NodeBridge] 已安全停止。")
+	log.Println("[qshan] 已安全停止。")
 	return serveErr
 }
 
@@ -712,6 +712,12 @@ func (d *daemonServiceController) Status() service.Status {
 
 	// 在锁外执行外部进程探测，避免阻塞并发 /api/state 请求
 	st := service.ProbeSummary(d.cfg, d.cfgPath, d.svcName)
+	// Windows 无黑窗 GUI 版本 (-H=windowsgui) 由计划任务拉起后，conhost 会立即退出导致 schtasks 报告 "ready"，
+	// 但当前代码正运行在存活的守护进程内部，因此已安装且非禁用时应如实反映为 running。
+	if st.Installed && !st.Running && st.State != "disabled" {
+		st.Running = true
+		st.State = "running"
+	}
 
 	d.mu.Lock()
 	d.cachedVal = st
@@ -757,7 +763,7 @@ func (d *daemonServiceController) Stop() error {
 	}
 	if st.Scope == service.ScopeSystem && !service.IsAdmin() {
 		d.endControlOp()
-		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接停止系统级服务；请使用管理员终端执行 `nodebridge service stop`", admin.ErrServiceForbidden)
+		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接停止系统级服务；请使用管理员终端执行 `qshan service stop`", admin.ErrServiceForbidden)
 	}
 	if strings.TrimSpace(d.exePath) == "" {
 		d.endControlOp()
@@ -788,7 +794,7 @@ func (d *daemonServiceController) Restart() error {
 	}
 	if st.Scope == service.ScopeSystem && !service.IsAdmin() {
 		d.endControlOp()
-		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接重启系统级服务；请使用管理员终端执行 `nodebridge service restart`", admin.ErrServiceForbidden)
+		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接重启系统级服务；请使用管理员终端执行 `qshan service restart`", admin.ErrServiceForbidden)
 	}
 	if strings.TrimSpace(d.exePath) == "" {
 		d.endControlOp()
@@ -823,7 +829,7 @@ func (d *daemonServiceController) Uninstall(purgeEnv bool) error {
 	}
 	if st.Scope == service.ScopeSystem && !service.IsAdmin() {
 		d.endControlOp()
-		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接卸载系统级服务；请使用管理员终端执行 `nodebridge service uninstall`", admin.ErrServiceForbidden)
+		return fmt.Errorf("%w: 当前进程为非管理员权限，无法从 Web 控制台直接卸载系统级服务；请使用管理员终端执行 `qshan service uninstall`", admin.ErrServiceForbidden)
 	}
 	if strings.TrimSpace(d.exePath) == "" {
 		d.endControlOp()
@@ -854,7 +860,7 @@ func (d *daemonServiceController) Shutdown(reason string) {
 
 func runStdio(args []string) error {
 	fs := flag.NewFlagSet("stdio", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	urlFlag := fs.String("url", "", "覆盖本地 Daemon MCP 端点 URL（默认读取配置文件）")
 	tokenFlag := fs.String("token", "", "覆盖 MCP Bearer Token（默认读取配置文件）")
 	_ = fs.Parse(args)
@@ -881,7 +887,7 @@ func runStdio(args []string) error {
 
 func runStatus(args []string) error {
 	fs := flag.NewFlagSet("status", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	_ = fs.Parse(args)
 
 	data, err := callAdminAPI(*cfgPath, http.MethodGet, "/api/state", nil)
@@ -894,7 +900,7 @@ func runStatus(args []string) error {
 
 func runTasks(args []string) error {
 	fs := flag.NewFlagSet("tasks", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	_ = fs.Parse(args)
 
 	raw, err := callAdminAPI(*cfgPath, http.MethodGet, "/api/state", nil)
@@ -919,7 +925,7 @@ func runTasks(args []string) error {
 
 func runPair(args []string) error {
 	fs := flag.NewFlagSet("pair", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	readOnly := fs.Bool("readonly", false, "仅授予只读权限")
 	workspaces := fs.String("workspaces", "", "限定允许访问的工作区 ID，逗号分隔（为空表示允许全部）")
 	note := fs.String("note", "cli", "配对码备注")
@@ -959,7 +965,7 @@ func runTunnel(args []string) error {
 		rest = args[1:]
 	}
 	fs := flag.NewFlagSet("tunnel", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	reason := fs.String("reason", "CLI 手动断开隧道", "断开原因（仅 disconnect 使用）")
 	_ = fs.Parse(rest)
 
@@ -992,7 +998,7 @@ func runTunnel(args []string) error {
 		fmt.Println(prettyJSON(raw))
 		return nil
 	default:
-		return fmt.Errorf("用法: nodebridge tunnel [status|connect|disconnect] [--config nodebridge.yaml]")
+		return fmt.Errorf("用法: qshan tunnel [status|connect|disconnect] [--config qshan.yaml]")
 	}
 }
 
@@ -1004,7 +1010,7 @@ func runClients(args []string) error {
 		rest = args[1:]
 	}
 	fs := flag.NewFlagSet("clients", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	_ = fs.Parse(rest)
 
 	switch action {
@@ -1039,7 +1045,7 @@ func runClients(args []string) error {
 		return nil
 	case "revoke":
 		if fs.NArg() < 1 {
-			return errors.New("用法: nodebridge clients revoke [--config nodebridge.yaml] <client_id>")
+			return errors.New("用法: qshan clients revoke [--config qshan.yaml] <client_id>")
 		}
 		clientID := fs.Arg(0)
 		raw, err := callAdminAPI(*cfgPath, http.MethodPost, "/api/oauth/clients/"+clientID+"/revoke", nil)
@@ -1056,18 +1062,18 @@ func runClients(args []string) error {
 		fmt.Println(prettyJSON(raw))
 		return nil
 	default:
-		return errors.New("用法: nodebridge clients [list|revoke <client_id>|revoke-all] [--config nodebridge.yaml]")
+		return errors.New("用法: qshan clients [list|revoke <client_id>|revoke-all] [--config qshan.yaml]")
 	}
 }
 
 func runMode(args []string) error {
 	fs := flag.NewFlagSet("mode", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	fullPerms := fs.String("full-permissions", "", "设置全部权限免审批模式: true | false")
 	allowAllDirs := fs.String("allow-all-dirs", "", "设置默认全部目录模式: true | false")
 	_ = fs.Parse(args)
 	if fs.NArg() > 0 {
-		return fmt.Errorf("不支持的位置参数 %v，用法: nodebridge mode [--config nodebridge.yaml] [--full-permissions=true|false] [--allow-all-dirs=true|false]", fs.Args())
+		return fmt.Errorf("不支持的位置参数 %v，用法: qshan mode [--config qshan.yaml] [--full-permissions=true|false] [--allow-all-dirs=true|false]", fs.Args())
 	}
 
 	payload := map[string]any{}
@@ -1111,10 +1117,10 @@ func runMode(args []string) error {
 
 func runDoctor(args []string) error {
 	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	_ = fs.Parse(args)
 
-	fmt.Println("=== NodeBridge 阶段二远程 MCP 接入自检 (doctor) ===")
+	fmt.Println("=== qshan 阶段二远程 MCP 接入自检 (doctor) ===")
 	okAll := true
 	check := func(passed bool, label, detail string) {
 		icon := "[OK]"
@@ -1162,7 +1168,7 @@ func runDoctor(args []string) error {
 	localHealthURL := "http://" + cfg.Server.MCPListen + "/healthz"
 	resp, err := httpClient.Get(localHealthURL)
 	if err != nil {
-		check(false, "本地 MCP 服务", fmt.Sprintf("无法连接 %s（请先启动 nodebridge daemon）: %v", localHealthURL, err))
+		check(false, "本地 MCP 服务", fmt.Sprintf("无法连接 %s（请先启动 qshan daemon）: %v", localHealthURL, err))
 		return errors.New("自检未通过")
 	}
 	resp.Body.Close()
@@ -1234,13 +1240,13 @@ func runApprovalDecision(args []string, approve bool) error {
 		name = "reject"
 	}
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	grantMins := fs.Int("grant-minutes", 0, "仅 approve 支持：顺带授予同一工作区 L1 限时批量授权分钟数")
 	note := fs.String("note", "", "审批备注")
 	_ = fs.Parse(args)
 
 	if fs.NArg() < 1 {
-		return fmt.Errorf("用法: nodebridge %s [选项] <approval_id>", name)
+		return fmt.Errorf("用法: qshan %s [选项] <approval_id>", name)
 	}
 	id := fs.Arg(0)
 
@@ -1259,7 +1265,7 @@ func runApprovalDecision(args []string, approve bool) error {
 
 func runKillSwitch(args []string, action string) error {
 	fs := flag.NewFlagSet(action, flag.ExitOnError)
-	cfgPath := fs.String("config", "nodebridge.yaml", "YAML 配置文件路径")
+	cfgPath := fs.String("config", "qshan.yaml", "YAML 配置文件路径")
 	reason := fs.String("reason", "", "操作说明")
 	disconnectTunnel := fs.Bool("disconnect-tunnel", false, "仅 stop-all 支持：同时强制断开远程隧道")
 	_ = fs.Parse(args)

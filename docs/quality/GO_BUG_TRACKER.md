@@ -1,4 +1,4 @@
-# NodeBridge 缺陷与安全问题追踪表
+# qshan 缺陷与安全问题追踪表
 
 | ID | 优先级 | 类别 | 位置 | 问题描述 | 根因 | 状态 |
 |---|---|---|---|---|---|---|
@@ -18,5 +18,5 @@
 | NB-014 | P2 | 内存泄漏 | `internal/core/audit/audit.go:217`, `approval/broker.go:999` | 环形历史切片采用 `s = s[len(s)-N:]` 导致底层数组持续偏移泄漏 | Go 切片前端裁剪不释放前缀引用 | 已修复（`copy` 前移覆盖） |
 | NB-015 | P2 | 稳定性/Panic | `internal/transport/relay/relay.go:101` | `DisabledConnector.Subscribe()` 返回的取消函数重复调用会 `close of closed channel` panic | 缺少 `sync.Once` 保护 | 已修复 |
 | NB-016 | P2 | 正确性/编码 | `internal/core/audit/audit.go:173`, `plugin_docker.go:123`, `plugin_net.go:162` | 按字节切片截断字符串会切碎多字节 UTF-8 中文字符 | 未使用 `utf8.RuneStart` 对齐边界 | 已修复并回归测试 |
-| NB-017 | P2 | 资源/网络 | `cmd/nodebridge/main.go:611,1268`, `relay.go:337` | HTTP Server 缺少 `IdleTimeout`；`callAdminAPI` 未限制响应体大小且忽略读取错误；`Disconnect` 使用 `time.After` | 生产环境连接与定时器资源管理不够严谨 | 已修复 |
+| NB-017 | P2 | 资源/网络 | `cmd/qshan/main.go:611,1268`, `relay.go:337` | HTTP Server 缺少 `IdleTimeout`；`callAdminAPI` 未限制响应体大小且忽略读取错误；`Disconnect` 使用 `time.After` | 生产环境连接与定时器资源管理不够严谨 | 已修复 |
 | NB-018 | P3 | 规范/风格 | 9 个 Go 源文件 | 未通过 `gofmt` 格式化 | 代码格式不一致 | 已修复（全仓 `gofmt -w .` 通过） |

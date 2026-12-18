@@ -124,7 +124,7 @@ func (w *RotatingLogWriter) Close() error {
 	return err
 }
 
-// TailFile 读取指定文本文件的最后 N 行，供 `nodebridge service logs` 使用。
+// TailFile 读取指定文本文件的最后 N 行，供 `qshan service logs` 使用。
 func TailFile(path string, maxLines int) ([]string, error) {
 	if maxLines <= 0 {
 		maxLines = 100

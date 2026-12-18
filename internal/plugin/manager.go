@@ -155,7 +155,7 @@ func (m *Manager) RegisterOne(srv *mcp.Server, p Plugin, source string) {
 		return p.Register(srv, m.Guard)
 	})
 	if regErr != nil {
-		log.Printf("[NodeBridge/Plugin] 插件 %s 注册失败（已隔离，不影响其他模块）: %v", id, regErr)
+		log.Printf("[qshan/Plugin] 插件 %s 注册失败（已隔离，不影响其他模块）: %v", id, regErr)
 		m.mu.Lock()
 		entry.info.Status = StatusFailed
 		entry.info.ErrorCount++
@@ -210,7 +210,7 @@ func (m *Manager) LoadExternalManifests(srv *mcp.Server, registerExt func(srv *m
 
 func (m *Manager) recordBrokenExternal(filename string, err error) {
 	id := "ext." + strings.TrimSuffix(filename, filepath.Ext(filename))
-	log.Printf("[NodeBridge/Plugin] 外部插件 %s 加载失败（已隔离）: %v", filename, err)
+	log.Printf("[qshan/Plugin] 外部插件 %s 加载失败（已隔离）: %v", filename, err)
 	m.mu.Lock()
 	if _, exists := m.entries[id]; !exists {
 		m.order = append(m.order, id)
@@ -259,6 +259,10 @@ func (m *Manager) CheckEnabled(pluginID string) error {
 // PluginIDForTool 根据工具名前缀映射所属内置插件 ID。
 func PluginIDForTool(toolName string) string {
 	switch {
+	case toolName == "workspace.repo_map", toolName == "workspace.smart_read", toolName == "project.deps":
+		return "ext.context"
+	case toolName == "cache.stats":
+		return "ext.cache"
 	case strings.HasPrefix(toolName, "workspace."):
 		return "core.workspace"
 	case strings.HasPrefix(toolName, "git."):
@@ -288,6 +292,19 @@ func PluginIDForTool(toolName string) string {
 	}
 }
 
+// RecordCall 记录内置插件的一次工具调用统计。
+func (m *Manager) RecordCall(pluginID string) {
+	if m == nil || pluginID == "" {
+		return
+	}
+	m.mu.Lock()
+	if entry, ok := m.entries[pluginID]; ok {
+		entry.info.CallCount++
+		entry.info.UpdatedAt = time.Now().UTC()
+	}
+	m.mu.Unlock()
+}
+
 // Guard 在每次工具调用时提供热启停校验、panic 捕获与健康统计，保证单工具崩溃绝不拖垮整个 Daemon。
 func (m *Manager) Guard(pluginID string, fn func() error) (retErr error) {
 	m.mu.RLock()
@@ -310,7 +327,7 @@ func (m *Manager) Guard(pluginID string, fn func() error) (retErr error) {
 	defer func() {
 		if r := recover(); r != nil {
 			retErr = fmt.Errorf("插件 %q 执行时发生异常已自动隔离恢复: %v", pluginID, r)
-			log.Printf("[NodeBridge/Plugin] PANIC RECOVERED in %s: %v", pluginID, r)
+			log.Printf("[qshan/Plugin] PANIC RECOVERED in %s: %v", pluginID, r)
 			m.mu.Lock()
 			entry.info.PanicCount++
 			entry.info.ErrorCount++

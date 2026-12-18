@@ -1,4 +1,4 @@
-module nodebridge
+module qshan
 
 go 1.25.0
 

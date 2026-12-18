@@ -1,4 +1,4 @@
-// Package config 负责加载、校验与生成 NodeBridge 的 YAML 配置。
+// Package config 负责加载、校验与生成 qshan 的 YAML 配置。
 package config
 
 import (
@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Config 表示 NodeBridge 的完整配置结构。
+// Config 表示 qshan 的完整配置结构。
 type Config struct {
 	Server     ServerConfig      `yaml:"server"`
 	Storage    StorageConfig     `yaml:"storage"`
@@ -30,9 +30,9 @@ type Config struct {
 
 // ServiceConfig 定义固定域名长期使用场景下的开机自启动与守护进程配置。
 type ServiceConfig struct {
-	// AutoRegister 为 true（或省略）时，固定域名模式下直接运行 `nodebridge daemon` 会自动注册开机自启并交接给系统守护进程。
+	// AutoRegister 为 true（或省略）时，固定域名模式下直接运行 `qshan daemon` 会自动注册开机自启并交接给系统守护进程。
 	AutoRegister *bool `yaml:"auto_register,omitempty"`
-	// Name 指定注册到操作系统的服务/任务名称（默认 "nodebridge"）。
+	// Name 指定注册到操作系统的服务/任务名称（默认 "qshan"）。
 	Name string `yaml:"name,omitempty"`
 	// Scope 指定开机自启作用域：auto（默认，管理员选 system、普通用户选 user）| user | system。
 	Scope string `yaml:"scope,omitempty"`
@@ -240,6 +240,7 @@ func HardSecretDenyGlobs() []string {
 		"**/*.jks",
 		"**/*.keystore",
 		"**/*.kdbx",
+		"**/qshan.yaml",
 		"**/nodebridge.yaml",
 		"**/service.env",
 	}
@@ -279,6 +280,7 @@ func DefaultGlobalDenyGlobs() []string {
 		"**/.pypirc",
 		"**/credentials.json",
 		"**/*secret*",
+		"**/qshan.yaml",
 		"**/nodebridge.yaml",
 		"**/service.env",
 	}
@@ -506,7 +508,7 @@ func (c *Config) ApplyDefaults(baseDir string) {
 	}
 
 	if strings.TrimSpace(c.Service.Name) == "" {
-		c.Service.Name = "nodebridge"
+		c.Service.Name = "qshan"
 	}
 	if strings.TrimSpace(c.Service.Scope) == "" {
 		c.Service.Scope = "auto"
@@ -552,10 +554,10 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if c.Server.MCPToken == "" || strings.HasPrefix(c.Server.MCPToken, "CHANGE_ME") {
-		return errors.New("server.mcp_token 不能为空或保留占位符，请使用 nodebridge init 生成")
+		return errors.New("server.mcp_token 不能为空或保留占位符，请使用 qshan init 生成")
 	}
 	if c.Server.AdminToken == "" || strings.HasPrefix(c.Server.AdminToken, "CHANGE_ME") {
-		return errors.New("server.admin_token 不能为空或保留占位符，请使用 nodebridge init 生成")
+		return errors.New("server.admin_token 不能为空或保留占位符，请使用 qshan init 生成")
 	}
 	if c.Approval.TimeoutSeconds < 0 {
 		return errors.New("approval.timeout_seconds 不能为负数")

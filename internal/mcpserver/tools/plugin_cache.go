@@ -7,7 +7,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"nodebridge/internal/core/cache"
+	"qshan/internal/core/cache"
 )
 
 type CacheStatsInput struct {
@@ -25,7 +25,7 @@ type CacheStatsOutput struct {
 func registerCacheTools(srv *mcp.Server, d Deps) {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "cache.stats",
-		Description: "查看 NodeBridge 智能工具缓存的命中率、条目数与工作区分布，或按需清空/按工作区失效缓存（L0 只读控制）。",
+		Description: "查看 qshan 智能工具缓存的命中率、条目数与工作区分布，或按需清空/按工作区失效缓存（L0 只读控制）。",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in CacheStatsInput) (*mcp.CallToolResult, *CacheStatsOutput, error) {
 		start := time.Now()
 		ev := d.Policy.EvaluateTool("cache.stats")

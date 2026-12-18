@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"nodebridge/internal/platform/process"
+	"qshan/internal/platform/process"
 )
 
 // ToolInfo 描述本机单个开发工具链的探测结果。

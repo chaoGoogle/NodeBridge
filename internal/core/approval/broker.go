@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"nodebridge/internal/core/policy"
+	"qshan/internal/core/policy"
 )
 
 // Status 表示单个审批请求的当前状态。
@@ -280,26 +280,46 @@ func (b *Broker) RequestApproval(ctx context.Context, req Request) (Decision, er
 
 	// 1.5 全部权限模式：直接免审批放行（强制显式审批的高危工具除外）
 	if b.fullPermissions && !req.RequireExplicitApproval {
+		now := time.Now().UTC()
+		req.ID = newApprovalID()
+		req.Status = StatusApproved
+		req.Approver = "full-permissions-mode"
+		req.DecisionNote = "已开启全部权限模式，免审批直接放行"
+		req.CreatedAt = now
+		req.ResolvedAt = now
+		b.appendHistoryLocked(req)
+		b.broadcastLocked(Event{Type: "approval_resolved", Payload: req})
 		b.mu.Unlock()
 		return Decision{
 			Approved:    true,
 			Approver:    "full-permissions-mode",
+			ApprovalID:  req.ID,
 			DecisionTag: "AUTO_ALLOW_FULL_PERMISSIONS",
-			Note:        "已开启全部权限模式，免审批直接放行",
+			Note:        req.DecisionNote,
 		}, nil
 	}
 
 	// 2. 仅允许 L1 操作命中有效的工作区限时批量授权
 	if req.AllowBatchTTL && req.RiskLevel == policy.RiskL1 && req.WorkspaceID != "" {
 		if g, ok := b.grants[req.WorkspaceID]; ok {
-			if time.Now().UTC().Before(g.ExpiresAt) {
+			now := time.Now().UTC()
+			if now.Before(g.ExpiresAt) {
+				req.ID = newApprovalID()
+				req.Status = StatusApproved
+				req.Approver = g.GrantedBy
+				req.DecisionNote = fmt.Sprintf("命中工作区 %s 限时批量授权（有效期至 %s）", req.WorkspaceID, g.ExpiresAt.Format(time.RFC3339))
+				req.CreatedAt = now
+				req.ResolvedAt = now
+				b.appendHistoryLocked(req)
+				b.broadcastLocked(Event{Type: "approval_resolved", Payload: req})
 				b.mu.Unlock()
 				return Decision{
 					Approved:    true,
 					ViaGrant:    true,
 					Approver:    g.GrantedBy,
+					ApprovalID:  req.ID,
 					DecisionTag: "APPROVED_BY_GRANT",
-					Note:        fmt.Sprintf("命中工作区 %s 限时批量授权（有效期至 %s）", req.WorkspaceID, g.ExpiresAt.Format(time.RFC3339)),
+					Note:        req.DecisionNote,
 				}, nil
 			}
 			delete(b.grants, req.WorkspaceID)
@@ -433,6 +453,8 @@ func (b *Broker) ExecuteWithApproval(
 		}
 		item.closeDecision()
 		b.records[req.ID] = item
+		b.appendHistoryLocked(req)
+		b.broadcastLocked(Event{Type: "approval_resolved", Payload: req})
 		if req.Fingerprint != "" {
 			b.fingerprints[req.Fingerprint] = idempotencyEntry{
 				approvalID: req.ID,
@@ -452,6 +474,7 @@ func (b *Broker) ExecuteWithApproval(
 				req.ID = newApprovalID()
 				req.Status = StatusApproved
 				req.Approver = g.GrantedBy
+				req.DecisionNote = fmt.Sprintf("命中工作区 %s 限时批量授权", req.WorkspaceID)
 				req.CreatedAt = now
 				req.ResolvedAt = now
 				req.ExecStatus = "RUNNING"
@@ -461,7 +484,7 @@ func (b *Broker) ExecuteWithApproval(
 					Approver:    g.GrantedBy,
 					ApprovalID:  req.ID,
 					DecisionTag: "APPROVED_BY_GRANT",
-					Note:        fmt.Sprintf("命中工作区 %s 限时批量授权", req.WorkspaceID),
+					Note:        req.DecisionNote,
 				}
 				item := &pendingItem{
 					req:          req,
@@ -472,6 +495,8 @@ func (b *Broker) ExecuteWithApproval(
 				}
 				item.closeDecision()
 				b.records[req.ID] = item
+				b.appendHistoryLocked(req)
+				b.broadcastLocked(Event{Type: "approval_resolved", Payload: req})
 				if req.Fingerprint != "" {
 					b.fingerprints[req.Fingerprint] = idempotencyEntry{
 						approvalID: req.ID,
@@ -571,7 +596,7 @@ func (item *pendingItem) outcomeLocked(reused bool, waitErr error) (ExecutionOut
 	}
 	switch item.req.Status {
 	case StatusPending:
-		note := "等待用户在本地 NodeBridge 控制台确认"
+		note := "等待用户在本地 qshan 控制台确认"
 		if waitErr != nil {
 			note = "远程连接中断，审批单已保留在本地控制台等待确认"
 		}
@@ -842,6 +867,25 @@ func (b *Broker) Pending() []Request {
 		if item, ok := b.pending[id]; ok {
 			out = append(out, item.req)
 		}
+	}
+	return out
+}
+
+// History 返回最近已处理或自动放行的审批记录（按时间倒序，最新在前）。
+func (b *Broker) History(limit int) []Request {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.expireStaleLocked(time.Now().UTC())
+	n := len(b.history)
+	if n == 0 {
+		return []Request{}
+	}
+	if limit <= 0 || limit > n {
+		limit = n
+	}
+	out := make([]Request, 0, limit)
+	for i := n - 1; i >= n-limit; i-- {
+		out = append(out, b.history[i])
 	}
 	return out
 }

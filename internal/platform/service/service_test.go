@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"nodebridge/internal/config"
-	"nodebridge/internal/platform/filesystem"
+	"qshan/internal/config"
+	"qshan/internal/platform/filesystem"
 )
 
 func TestValidateServiceNameAndScope(t *testing.T) {
 	if name, err := ValidateServiceName(""); err != nil || name != DefaultServiceName {
 		t.Fatalf("空服务名应回退默认值，实际 name=%q err=%v", name, err)
 	}
-	if name, err := ValidateServiceName("nodebridge-home_01"); err != nil || name != "nodebridge-home_01" {
+	if name, err := ValidateServiceName("qshan-home_01"); err != nil || name != "qshan-home_01" {
 		t.Fatalf("合法服务名校验失败: name=%q err=%v", name, err)
 	}
 	for _, bad := range []string{"../evil", "bad name", "-leading-dash", "a;rm -rf /", "a<b"} {
@@ -63,7 +63,7 @@ func TestValidateRelayModeForAutostart(t *testing.T) {
 
 func TestValidateExecutablePathRejectsGoRunTemp(t *testing.T) {
 	tmp := t.TempDir()
-	fakeGoBuild := filepath.Join(tmp, "go-build123456", "b001", "exe", "nodebridge.exe")
+	fakeGoBuild := filepath.Join(tmp, "go-build123456", "b001", "exe", "qshan.exe")
 	if err := os.MkdirAll(filepath.Dir(fakeGoBuild), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestValidateExecutablePathRejectsGoRunTemp(t *testing.T) {
 		t.Fatalf("应拦截 go run 临时构建目录可执行文件")
 	}
 
-	stableBin := filepath.Join(tmp, "nodebridge.exe")
+	stableBin := filepath.Join(tmp, "qshan.exe")
 	if err := os.WriteFile(stableBin, []byte("bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestEnvFileWriteParseBuildAndLoad(t *testing.T) {
 
 func TestPeekServiceEnvPathWithCustomDataDir(t *testing.T) {
 	tmp := t.TempDir()
-	cfgPath := filepath.Join(tmp, "nodebridge.yaml")
+	cfgPath := filepath.Join(tmp, "qshan.yaml")
 	if err := os.WriteFile(cfgPath, []byte("storage:\n  data_dir: \"./custom-state\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestRotatingLogWriterAndTailFile(t *testing.T) {
 	// 手动调小单文件阈值测试轮转
 	w.maxBytes = 128
 	for i := 1; i <= 20; i++ {
-		if _, err := fmt.Fprintf(w, "line-%02d: nodebridge daemon heartbeat payload\n", i); err != nil {
+		if _, err := fmt.Fprintf(w, "line-%02d: qshan daemon heartbeat payload\n", i); err != nil {
 			t.Fatalf("写入日志失败: %v", err)
 		}
 	}
@@ -240,9 +240,9 @@ func TestRotatingLogWriterAndTailFile(t *testing.T) {
 
 func TestRenderTemplatesCrossPlatform(t *testing.T) {
 	opts := InstallOptions{
-		ServiceName:    "nodebridge",
-		ExecutablePath: `/opt/my apps/nodebridge`,
-		ConfigPath:     `/home/alice/my config/nodebridge.yaml`,
+		ServiceName:    "qshan",
+		ExecutablePath: `/opt/my apps/qshan`,
+		ConfigPath:     `/home/alice/my config/qshan.yaml`,
 		WorkingDir:     `/home/alice/my config`,
 		EnvFilePath:    `/home/alice/my config/data/service/service.env`,
 		LogFilePath:    `/home/alice/my config/data/logs/daemon.log`,
@@ -251,7 +251,7 @@ func TestRenderTemplatesCrossPlatform(t *testing.T) {
 
 	// 1. Linux systemd system unit（验证 $ -> $$ 与 % -> %% 转义，且不与 RotatingLogWriter 共享 StandardOutput）
 	optsWithSpecial := opts
-	optsWithSpecial.ConfigPath = `/home/alice/$100%dir/nodebridge.yaml`
+	optsWithSpecial.ConfigPath = `/home/alice/$100%dir/qshan.yaml`
 	unit := RenderSystemdUnit(optsWithSpecial, ScopeSystem)
 	for _, must := range []string{
 		"After=network-online.target",
@@ -259,7 +259,7 @@ func TestRenderTemplatesCrossPlatform(t *testing.T) {
 		"Restart=always",
 		"RestartSec=5s",
 		"--managed",
-		`"/opt/my apps/nodebridge"`,
+		`"/opt/my apps/qshan"`,
 		`$$100%%dir`,
 		"WantedBy=multi-user.target",
 	} {
@@ -274,7 +274,7 @@ func TestRenderTemplatesCrossPlatform(t *testing.T) {
 	// 2. macOS launchd plist（验证独立崩溃兜底日志 .launchd.log）
 	plist := RenderLaunchdPlist(opts, ScopeSystem)
 	for _, must := range []string{
-		"<string>io.nodebridge.nodebridge</string>",
+		"<string>io.qshan.qshan</string>",
 		"<key>UserName</key>",
 		"<string>alice</string>",
 		"<string>--managed</string>",
@@ -290,9 +290,9 @@ func TestRenderTemplatesCrossPlatform(t *testing.T) {
 
 	// 3. Windows Task Scheduler XML（含特殊字符 & 空格路径转义与无黑框 conhost --headless）
 	winOpts := InstallOptions{
-		ServiceName:    "nodebridge",
-		ExecutablePath: `C:\Program Files\Node & Bridge\nodebridge.exe`,
-		ConfigPath:     `C:\Users\Alice\nodebridge.yaml`,
+		ServiceName:    "qshan",
+		ExecutablePath: `C:\Program Files\Node & Bridge\qshan.exe`,
+		ConfigPath:     `C:\Users\Alice\qshan.yaml`,
 		WorkingDir:     `C:\Users\Alice`,
 		EnvFilePath:    `C:\Users\Alice\data\service\service.env`,
 		LogFilePath:    `C:\Users\Alice\data\logs\daemon.log`,

@@ -1,4 +1,4 @@
-# NodeBridge 性能基线与优化对比（实测数据）
+# qshan 性能基线与优化对比（实测数据）
 
 - **测试环境**：`linux/amd64`, `Intel(R) Xeon(R) 6985P-C`, `go1.27.4`, `GOMAXPROCS=2`
 - **测试命令**：`go test -run=^$ -bench=. -benchmem -count=3 ./internal/core/audit ./internal/core/policy ./internal/core/task ./internal/core/oauth`
